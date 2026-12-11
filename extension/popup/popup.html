@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>NepForm AI</title>
+    <link rel="stylesheet" href="popup.css">
+    <script src="popup.js" defer></script>
+  </head>
+  <body>
+    <main class="card">
+      <div class="brand-mark" aria-hidden="true">N</div>
+      <p class="eyebrow">LOCAL DEVELOPMENT</p>
+      <h1>NepForm AI</h1>
+      <p class="description">Your bilingual form-filling research assistant.</p>
+
+      <section class="connection" aria-live="polite" aria-atomic="true">
+        <span id="status-indicator" class="indicator checking" aria-hidden="true"></span>
+        <div>
+          <p class="status-label">Backend connection</p>
+          <p id="connection-status" class="status-message">Checking local backend…</p>
+        </div>
+      </section>
+      <button id="check-button" type="button">Check connection</button>
+      <p class="endpoint">127.0.0.1:8000</p>
+    </main>
+  </body>
+</html>
