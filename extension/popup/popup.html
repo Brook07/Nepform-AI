@@ -12,7 +12,7 @@
       <div class="brand-mark" aria-hidden="true">N</div>
       <p class="eyebrow">LOCAL DEVELOPMENT</p>
       <h1>NepForm AI</h1>
-      <p class="description">Your bilingual form-filling research assistant.</p>
+      <p class="description">Review citizenship OCR and inspect supported form fields after you request it.</p>
 
       <section class="connection" aria-live="polite" aria-atomic="true">
         <span id="status-indicator" class="indicator checking" aria-hidden="true"></span>
@@ -22,6 +22,15 @@
         </div>
       </section>
       <button id="check-button" type="button">Check connection</button>
+      <section class="inspection" aria-labelledby="inspection-title">
+        <h2 id="inspection-title">Form fields</h2>
+        <p class="inspection-copy">Inspect after clicking. Only reviewed, approved values are sent to the current tab for filling.</p>
+        <button id="inspect-button" type="button">Inspect this tab</button>
+        <p id="inspection-status" class="inspection-status" role="status" aria-live="polite">No page inspected.</p>
+        <ul id="field-results" class="field-results"></ul>
+        <button id="fill-button" type="button" disabled>Fill approved fields</button>
+      </section>
+      <a class="review-link" href="http://127.0.0.1:8000/review/" target="_blank" rel="noreferrer">Open citizenship review</a>
       <p class="endpoint">127.0.0.1:8000</p>
     </main>
   </body>

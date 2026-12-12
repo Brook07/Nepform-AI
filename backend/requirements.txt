@@ -2,3 +2,7 @@ fastapi
 uvicorn
 httpx
 pytest
+python-multipart
+numpy
+opencv-contrib-python==4.10.0.84
+paddleocr==3.2.0

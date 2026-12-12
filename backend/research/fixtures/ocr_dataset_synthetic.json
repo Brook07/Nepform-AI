@@ -1,0 +1,100 @@
+[
+  {
+    "sample_id": "synthetic_citizenship_clean",
+    "source_id": "synthetic_citizenship",
+    "image": "synthetic_citizenship.png",
+    "ground_truth": "synthetic_citizenship_ground_truth.txt",
+    "quality": "clean"
+  },
+  {
+    "sample_id": "synthetic_citizenship_rotated_2_5deg",
+    "source_id": "synthetic_citizenship",
+    "image": "ocr_variants/synthetic_citizenship__rotated_2_5deg.png",
+    "ground_truth": "synthetic_citizenship_ground_truth.txt",
+    "quality": "global rotation, 2.5 degrees"
+  },
+  {
+    "sample_id": "synthetic_citizenship_perspective_skew",
+    "source_id": "synthetic_citizenship",
+    "image": "ocr_variants/synthetic_citizenship__perspective_skew.png",
+    "ground_truth": "synthetic_citizenship_ground_truth.txt",
+    "quality": "synthetic perspective skew"
+  },
+  {
+    "sample_id": "synthetic_citizenship_low_light",
+    "source_id": "synthetic_citizenship",
+    "image": "ocr_variants/synthetic_citizenship__low_light.png",
+    "ground_truth": "synthetic_citizenship_ground_truth.txt",
+    "quality": "reduced illumination"
+  },
+  {
+    "sample_id": "synthetic_citizenship_gaussian_blur",
+    "source_id": "synthetic_citizenship",
+    "image": "ocr_variants/synthetic_citizenship__gaussian_blur.png",
+    "ground_truth": "synthetic_citizenship_ground_truth.txt",
+    "quality": "blurred text edges"
+  },
+  {
+    "sample_id": "synthetic_citizenship_low_contrast",
+    "source_id": "synthetic_citizenship",
+    "image": "ocr_variants/synthetic_citizenship__low_contrast.png",
+    "ground_truth": "synthetic_citizenship_ground_truth.txt",
+    "quality": "reduced foreground/background contrast"
+  },
+  {
+    "sample_id": "synthetic_citizenship_gaussian_noise",
+    "source_id": "synthetic_citizenship",
+    "image": "ocr_variants/synthetic_citizenship__gaussian_noise.png",
+    "ground_truth": "synthetic_citizenship_ground_truth.txt",
+    "quality": "deterministic Gaussian pixel noise"
+  },
+  {
+    "sample_id": "synthetic_digit_citizenship_clean",
+    "source_id": "synthetic_digit_citizenship",
+    "image": "synthetic_digit_citizenship.png",
+    "ground_truth": "synthetic_digit_citizenship_ground_truth.txt",
+    "quality": "clean"
+  },
+  {
+    "sample_id": "synthetic_digit_citizenship_rotated_2_5deg",
+    "source_id": "synthetic_digit_citizenship",
+    "image": "ocr_variants/synthetic_digit_citizenship__rotated_2_5deg.png",
+    "ground_truth": "synthetic_digit_citizenship_ground_truth.txt",
+    "quality": "global rotation, 2.5 degrees"
+  },
+  {
+    "sample_id": "synthetic_digit_citizenship_perspective_skew",
+    "source_id": "synthetic_digit_citizenship",
+    "image": "ocr_variants/synthetic_digit_citizenship__perspective_skew.png",
+    "ground_truth": "synthetic_digit_citizenship_ground_truth.txt",
+    "quality": "synthetic perspective skew"
+  },
+  {
+    "sample_id": "synthetic_digit_citizenship_low_light",
+    "source_id": "synthetic_digit_citizenship",
+    "image": "ocr_variants/synthetic_digit_citizenship__low_light.png",
+    "ground_truth": "synthetic_digit_citizenship_ground_truth.txt",
+    "quality": "reduced illumination"
+  },
+  {
+    "sample_id": "synthetic_digit_citizenship_gaussian_blur",
+    "source_id": "synthetic_digit_citizenship",
+    "image": "ocr_variants/synthetic_digit_citizenship__gaussian_blur.png",
+    "ground_truth": "synthetic_digit_citizenship_ground_truth.txt",
+    "quality": "blurred text edges"
+  },
+  {
+    "sample_id": "synthetic_digit_citizenship_low_contrast",
+    "source_id": "synthetic_digit_citizenship",
+    "image": "ocr_variants/synthetic_digit_citizenship__low_contrast.png",
+    "ground_truth": "synthetic_digit_citizenship_ground_truth.txt",
+    "quality": "reduced foreground/background contrast"
+  },
+  {
+    "sample_id": "synthetic_digit_citizenship_gaussian_noise",
+    "source_id": "synthetic_digit_citizenship",
+    "image": "ocr_variants/synthetic_digit_citizenship__gaussian_noise.png",
+    "ground_truth": "synthetic_digit_citizenship_ground_truth.txt",
+    "quality": "deterministic Gaussian pixel noise"
+  }
+]

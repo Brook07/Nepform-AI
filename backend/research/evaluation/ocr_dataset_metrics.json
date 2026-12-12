@@ -1,0 +1,253 @@
+{
+  "dataset_id": "synthetic_citizenship_image_quality_v1",
+  "synthetic_source_count": 2,
+  "derived_image_count": 12,
+  "sample_count": 14,
+  "engine": "PaddleOCR",
+  "paddlepaddle_version": "3.2.0",
+  "opencv_version": "4.10.0",
+  "recognition_language": "ne",
+  "recognition_model": "devanagari_PP-OCRv3_mobile_rec",
+  "preprocessing": "existing OpenCV upload preprocessing pipeline",
+  "mean_cer": 0.38479970733491864,
+  "mean_wer": 0.7603174603174603,
+  "micro_cer": 0.37528344671201813,
+  "micro_wer": 0.7575757575757576,
+  "by_quality": {
+    "clean": {
+      "count": 2,
+      "mean_cer": 0.37061459667093466,
+      "mean_wer": 0.7944444444444445
+    },
+    "global rotation, 2.5 degrees": {
+      "count": 2,
+      "mean_cer": 0.4776568501920615,
+      "mean_wer": 0.7277777777777777
+    },
+    "synthetic perspective skew": {
+      "count": 2,
+      "mean_cer": 0.3665172855313701,
+      "mean_wer": 0.7555555555555555
+    },
+    "reduced illumination": {
+      "count": 2,
+      "mean_cer": 0.365044814340589,
+      "mean_wer": 0.7611111111111111
+    },
+    "blurred text edges": {
+      "count": 2,
+      "mean_cer": 0.3826504481434059,
+      "mean_wer": 0.7611111111111111
+    },
+    "reduced foreground/background contrast": {
+      "count": 2,
+      "mean_cer": 0.37061459667093466,
+      "mean_wer": 0.7944444444444445
+    },
+    "deterministic Gaussian pixel noise": {
+      "count": 2,
+      "mean_cer": 0.3604993597951344,
+      "mean_wer": 0.7277777777777777
+    }
+  },
+  "samples": [
+    {
+      "sample_id": "synthetic_citizenship_clean",
+      "source_id": "synthetic_citizenship",
+      "quality": "clean",
+      "mode": "opencv_preprocessed",
+      "cer": 0.44545454545454544,
+      "wer": 0.8666666666666667,
+      "character_edits": 49,
+      "word_edits": 13,
+      "reference_characters": 110,
+      "predicted_characters": 96,
+      "reference_words": 15,
+      "predicted_words": 10
+    },
+    {
+      "sample_id": "synthetic_citizenship_rotated_2_5deg",
+      "source_id": "synthetic_citizenship",
+      "quality": "global rotation, 2.5 degrees",
+      "mode": "opencv_preprocessed",
+      "cer": 0.6454545454545455,
+      "wer": 0.7333333333333333,
+      "character_edits": 71,
+      "word_edits": 11,
+      "reference_characters": 110,
+      "predicted_characters": 96,
+      "reference_words": 15,
+      "predicted_words": 10
+    },
+    {
+      "sample_id": "synthetic_citizenship_perspective_skew",
+      "source_id": "synthetic_citizenship",
+      "quality": "synthetic perspective skew",
+      "mode": "opencv_preprocessed",
+      "cer": 0.4090909090909091,
+      "wer": 0.7333333333333333,
+      "character_edits": 45,
+      "word_edits": 11,
+      "reference_characters": 110,
+      "predicted_characters": 97,
+      "reference_words": 15,
+      "predicted_words": 10
+    },
+    {
+      "sample_id": "synthetic_citizenship_low_light",
+      "source_id": "synthetic_citizenship",
+      "quality": "reduced illumination",
+      "mode": "opencv_preprocessed",
+      "cer": 0.42727272727272725,
+      "wer": 0.8,
+      "character_edits": 47,
+      "word_edits": 12,
+      "reference_characters": 110,
+      "predicted_characters": 96,
+      "reference_words": 15,
+      "predicted_words": 10
+    },
+    {
+      "sample_id": "synthetic_citizenship_gaussian_blur",
+      "source_id": "synthetic_citizenship",
+      "quality": "blurred text edges",
+      "mode": "opencv_preprocessed",
+      "cer": 0.42727272727272725,
+      "wer": 0.8,
+      "character_edits": 47,
+      "word_edits": 12,
+      "reference_characters": 110,
+      "predicted_characters": 94,
+      "reference_words": 15,
+      "predicted_words": 10
+    },
+    {
+      "sample_id": "synthetic_citizenship_low_contrast",
+      "source_id": "synthetic_citizenship",
+      "quality": "reduced foreground/background contrast",
+      "mode": "opencv_preprocessed",
+      "cer": 0.44545454545454544,
+      "wer": 0.8666666666666667,
+      "character_edits": 49,
+      "word_edits": 13,
+      "reference_characters": 110,
+      "predicted_characters": 96,
+      "reference_words": 15,
+      "predicted_words": 10
+    },
+    {
+      "sample_id": "synthetic_citizenship_gaussian_noise",
+      "source_id": "synthetic_citizenship",
+      "quality": "deterministic Gaussian pixel noise",
+      "mode": "opencv_preprocessed",
+      "cer": 0.41818181818181815,
+      "wer": 0.7333333333333333,
+      "character_edits": 46,
+      "word_edits": 11,
+      "reference_characters": 110,
+      "predicted_characters": 95,
+      "reference_words": 15,
+      "predicted_words": 10
+    },
+    {
+      "sample_id": "synthetic_digit_citizenship_clean",
+      "source_id": "synthetic_digit_citizenship",
+      "quality": "clean",
+      "mode": "opencv_preprocessed",
+      "cer": 0.29577464788732394,
+      "wer": 0.7222222222222222,
+      "character_edits": 42,
+      "word_edits": 13,
+      "reference_characters": 142,
+      "predicted_characters": 131,
+      "reference_words": 18,
+      "predicted_words": 14
+    },
+    {
+      "sample_id": "synthetic_digit_citizenship_rotated_2_5deg",
+      "source_id": "synthetic_digit_citizenship",
+      "quality": "global rotation, 2.5 degrees",
+      "mode": "opencv_preprocessed",
+      "cer": 0.30985915492957744,
+      "wer": 0.7222222222222222,
+      "character_edits": 44,
+      "word_edits": 13,
+      "reference_characters": 142,
+      "predicted_characters": 129,
+      "reference_words": 18,
+      "predicted_words": 13
+    },
+    {
+      "sample_id": "synthetic_digit_citizenship_perspective_skew",
+      "source_id": "synthetic_digit_citizenship",
+      "quality": "synthetic perspective skew",
+      "mode": "opencv_preprocessed",
+      "cer": 0.323943661971831,
+      "wer": 0.7777777777777778,
+      "character_edits": 46,
+      "word_edits": 14,
+      "reference_characters": 142,
+      "predicted_characters": 127,
+      "reference_words": 18,
+      "predicted_words": 12
+    },
+    {
+      "sample_id": "synthetic_digit_citizenship_low_light",
+      "source_id": "synthetic_digit_citizenship",
+      "quality": "reduced illumination",
+      "mode": "opencv_preprocessed",
+      "cer": 0.3028169014084507,
+      "wer": 0.7222222222222222,
+      "character_edits": 43,
+      "word_edits": 13,
+      "reference_characters": 142,
+      "predicted_characters": 131,
+      "reference_words": 18,
+      "predicted_words": 14
+    },
+    {
+      "sample_id": "synthetic_digit_citizenship_gaussian_blur",
+      "source_id": "synthetic_digit_citizenship",
+      "quality": "blurred text edges",
+      "mode": "opencv_preprocessed",
+      "cer": 0.3380281690140845,
+      "wer": 0.7222222222222222,
+      "character_edits": 48,
+      "word_edits": 13,
+      "reference_characters": 142,
+      "predicted_characters": 126,
+      "reference_words": 18,
+      "predicted_words": 14
+    },
+    {
+      "sample_id": "synthetic_digit_citizenship_low_contrast",
+      "source_id": "synthetic_digit_citizenship",
+      "quality": "reduced foreground/background contrast",
+      "mode": "opencv_preprocessed",
+      "cer": 0.29577464788732394,
+      "wer": 0.7222222222222222,
+      "character_edits": 42,
+      "word_edits": 13,
+      "reference_characters": 142,
+      "predicted_characters": 131,
+      "reference_words": 18,
+      "predicted_words": 14
+    },
+    {
+      "sample_id": "synthetic_digit_citizenship_gaussian_noise",
+      "source_id": "synthetic_digit_citizenship",
+      "quality": "deterministic Gaussian pixel noise",
+      "mode": "opencv_preprocessed",
+      "cer": 0.3028169014084507,
+      "wer": 0.7222222222222222,
+      "character_edits": 43,
+      "word_edits": 13,
+      "reference_characters": 142,
+      "predicted_characters": 127,
+      "reference_words": 18,
+      "predicted_words": 13
+    }
+  ],
+  "transcriptions_or_predictions_persisted": false,
+  "timestamp_utc": "2026-12-12T03:48:33+00:00"
+}

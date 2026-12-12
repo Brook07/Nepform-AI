@@ -1,0 +1,2 @@
+# CPU inference runtime used by PaddleOCR 3.2.0. Install with Python 3.11–3.13.
+paddlepaddle==3.2.0

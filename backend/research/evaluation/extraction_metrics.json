@@ -1,0 +1,65 @@
+{
+  "dataset_id": "synthetic_citizenship_extraction_v1",
+  "synthetic_only": true,
+  "method": "rule-based parser over labelled synthetic OCR lines; not a full-image extraction test",
+  "normalization": "Nepali digits mapped to Arabic digits; original OCR lines retained separately",
+  "metrics": {
+    "sample_count": 3,
+    "field_count": 27,
+    "field_exact_match_accuracy": 1.0,
+    "by_field": {
+      "citizenship_number": {
+        "correct": 3,
+        "total": 3,
+        "exact_match_accuracy": 1.0
+      },
+      "date_of_birth_bs": {
+        "correct": 3,
+        "total": 3,
+        "exact_match_accuracy": 1.0
+      },
+      "father_name": {
+        "correct": 3,
+        "total": 3,
+        "exact_match_accuracy": 1.0
+      },
+      "full_name_en": {
+        "correct": 2,
+        "total": 2,
+        "exact_match_accuracy": 1.0
+      },
+      "full_name_ne": {
+        "correct": 1,
+        "total": 1,
+        "exact_match_accuracy": 1.0
+      },
+      "gender": {
+        "correct": 3,
+        "total": 3,
+        "exact_match_accuracy": 1.0
+      },
+      "issue_date_bs": {
+        "correct": 3,
+        "total": 3,
+        "exact_match_accuracy": 1.0
+      },
+      "issuing_authority": {
+        "correct": 3,
+        "total": 3,
+        "exact_match_accuracy": 1.0
+      },
+      "mother_name": {
+        "correct": 3,
+        "total": 3,
+        "exact_match_accuracy": 1.0
+      },
+      "permanent_address": {
+        "correct": 3,
+        "total": 3,
+        "exact_match_accuracy": 1.0
+      }
+    },
+    "ground_truth_values_persisted": false
+  },
+  "timestamp_utc": "2026-12-12T03:44:42+00:00"
+}

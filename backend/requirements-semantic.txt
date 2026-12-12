@@ -1,0 +1,2 @@
+# Optional local multilingual embeddings for uncertain form labels.
+sentence-transformers>=5.0,<6.0

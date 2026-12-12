@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>NepForm AI — Review citizenship details</title>
+    <link rel="stylesheet" href="review.css">
+    <script src="review.js" defer></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="hero">
+        <p class="eyebrow">PRIVATE LOCAL WORKSPACE</p>
+        <h1>Review your details</h1>
+        <p class="intro">OCR suggestions are unverified. Correct each value and confirm only what you have checked against your document.</p>
+      </header>
+
+      <section class="panel upload-panel" aria-labelledby="upload-title">
+        <div>
+          <p class="eyebrow">STEP 1</p>
+          <h2 id="upload-title">Add a citizenship image</h2>
+          <p class="muted">JPEG or PNG, maximum 10 MB. Use synthetic or consented documents.</p>
+        </div>
+        <form id="upload-form">
+          <label class="file-picker" for="document-file">Choose image
+            <input id="document-file" name="file" type="file" accept="image/png,image/jpeg" required>
+          </label>
+          <button class="primary" type="submit">Upload and extract</button>
+        </form>
+      </section>
+
+      <p id="status-message" class="notice" role="status" aria-live="polite">Ready for a synthetic or consented sample.</p>
+
+      <section id="review-section" class="panel hidden" aria-labelledby="review-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">STEP 2</p>
+            <h2 id="review-title">Candidate fields</h2>
+          </div>
+          <button id="delete-document" class="danger-outline" type="button">Delete document</button>
+        </div>
+        <p class="muted">The original OCR line and normalized candidate are shown separately. Unknown confidence is shown as unavailable.</p>
+        <details class="raw-text">
+          <summary>Show original OCR lines</summary>
+          <ol id="raw-lines"></ol>
+        </details>
+        <div id="field-list" class="field-list"></div>
+        <div class="confirm-row">
+          <p>Only individually confirmed fields are included in your local profile.</p>
+          <button id="confirm-profile" class="primary" type="button">Confirm profile</button>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="saved-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">SAVED LOCALLY</p>
+            <h2 id="saved-title">Documents and profile</h2>
+          </div>
+          <div class="button-row">
+            <button id="show-profile" class="secondary" type="button">View profile</button>
+            <button id="delete-profile" class="danger-outline" type="button">Delete profile</button>
+          </div>
+        </div>
+        <ul id="document-list" class="document-list"></ul>
+        <div id="profile-view" class="profile-view muted">No profile loaded.</div>
+        <p class="privacy-note">This local prototype has no login or encryption. It stores OCR text and confirmed values in SQLite; deleting a source document also deletes profile values derived from it. Uploaded image bytes are not retained.</p>
+      </section>
+    </main>
+  </body>
+</html>

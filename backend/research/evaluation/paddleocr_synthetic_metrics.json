@@ -1,0 +1,80 @@
+{
+  "sample_id": "synthetic_citizenship_001",
+  "engine": "PaddleOCR",
+  "engine_version": "3.2.0",
+  "paddlepaddle_version": "3.2.0",
+  "opencv_version": "4.10.0",
+  "language_code": "ne",
+  "detector_model": "PP-OCRv3_mobile_det",
+  "recognition_model": "devanagari_PP-OCRv3_mobile_rec",
+  "timestamp_utc": "2026-12-12T02:35:18+00:00",
+  "text_persisted": false,
+  "results": [
+    {
+      "mode": "original",
+      "cer": 0.4,
+      "wer": 0.6666666666666666,
+      "character_edits": 44,
+      "word_edits": 10,
+      "reference_characters": 110,
+      "predicted_characters": 95,
+      "reference_words": 15,
+      "predicted_words": 10
+    },
+    {
+      "mode": "grayscale",
+      "cer": 0.4,
+      "wer": 0.6666666666666666,
+      "character_edits": 44,
+      "word_edits": 10,
+      "reference_characters": 110,
+      "predicted_characters": 95,
+      "reference_words": 15,
+      "predicted_words": 10
+    },
+    {
+      "mode": "median_denoised",
+      "cer": 0.4090909090909091,
+      "wer": 0.7333333333333333,
+      "character_edits": 45,
+      "word_edits": 11,
+      "reference_characters": 110,
+      "predicted_characters": 95,
+      "reference_words": 15,
+      "predicted_words": 10
+    },
+    {
+      "mode": "otsu_thresholded",
+      "cer": 0.44545454545454544,
+      "wer": 0.8666666666666667,
+      "character_edits": 49,
+      "word_edits": 13,
+      "reference_characters": 110,
+      "predicted_characters": 96,
+      "reference_words": 15,
+      "predicted_words": 10
+    },
+    {
+      "mode": "deskewed",
+      "cer": 0.44545454545454544,
+      "wer": 0.8666666666666667,
+      "character_edits": 49,
+      "word_edits": 13,
+      "reference_characters": 110,
+      "predicted_characters": 96,
+      "reference_words": 15,
+      "predicted_words": 10
+    },
+    {
+      "mode": "opencv_preprocessed",
+      "cer": 0.44545454545454544,
+      "wer": 0.8666666666666667,
+      "character_edits": 49,
+      "word_edits": 13,
+      "reference_characters": 110,
+      "predicted_characters": 96,
+      "reference_words": 15,
+      "predicted_words": 10
+    }
+  ]
+}

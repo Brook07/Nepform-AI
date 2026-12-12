@@ -1,0 +1,53 @@
+[
+  {
+    "sample_id":"synthetic_citizenship_en_001",
+    "lines":[
+      "Full Name: Aarav Sample","Date of Birth (BS): 2050/05/10",
+      "Citizenship Number: 12-345-67890","Gender: Male",
+      "Father's Name: Hari Sample","Mother's Name: Sita Sample",
+      "Permanent Address: Sample Tole","Issuing Authority: District Administration Office Sample",
+      "Issue Date (BS): 2070/01/02"
+    ],
+    "expected":{
+      "full_name_en":"Aarav Sample","date_of_birth_bs":"2050/05/10",
+      "citizenship_number":"12-345-67890","gender":"Male",
+      "father_name":"Hari Sample","mother_name":"Sita Sample",
+      "permanent_address":"Sample Tole","issuing_authority":"District Administration Office Sample",
+      "issue_date_bs":"2070/01/02"
+    }
+  },
+  {
+    "sample_id":"synthetic_citizenship_ne_001",
+    "lines":[
+      "पूरा नाम: राम नमूना","जन्म मिति: २०५०/०५/१०",
+      "नागरिकता नम्बर: १२-३४५-६७८९०","लिङ्ग: पुरुष",
+      "बुबाको नाम: हरि नमूना","आमाको नाम: सीता नमूना",
+      "स्थायी ठेगाना: नमूना टोल","जारी गर्ने कार्यालय: जिल्ला प्रशासन कार्यालय नमूना",
+      "जारी मिति: २०७०/०१/०२"
+    ],
+    "expected":{
+      "full_name_ne":"राम नमूना","date_of_birth_bs":"2050/05/10",
+      "citizenship_number":"12-345-67890","gender":"पुरुष",
+      "father_name":"हरि नमूना","mother_name":"सीता नमूना",
+      "permanent_address":"नमूना टोल","issuing_authority":"जिल्ला प्रशासन कार्यालय नमूना",
+      "issue_date_bs":"2070/01/02"
+    }
+  },
+  {
+    "sample_id":"synthetic_citizenship_mixed_001",
+    "lines":[
+      "Full Name: Mina Example","Date of Birth (BS): २०५५/०२/०३",
+      "नागरिकता प्रमाणपत्र नं: ०१-०२३-०४५६७","Sex: Female",
+      "Father Name: Kiran Example","आमाको नाम: Gita Example",
+      "Permanent Address: Example Ward 4","Issued By: District Administration Office Example",
+      "Issue Date (BS): २०७५/०६/०७"
+    ],
+    "expected":{
+      "full_name_en":"Mina Example","date_of_birth_bs":"2055/02/03",
+      "citizenship_number":"01-023-04567","gender":"Female",
+      "father_name":"Kiran Example","mother_name":"Gita Example",
+      "permanent_address":"Example Ward 4","issuing_authority":"District Administration Office Example",
+      "issue_date_bs":"2075/06/07"
+    }
+  }
+]
