@@ -69,8 +69,57 @@
     });
   }
 
+  const transactions = globalThis.__NEPFORM_AI_UNDO_TRANSACTIONS || new Map();
+  globalThis.__NEPFORM_AI_UNDO_TRANSACTIONS = transactions;
+
+  function snapshotControl(element) {
+    return {
+      value: element.value,
+      checked: "checked" in element ? element.checked : undefined,
+      selected: element.tagName === "SELECT"
+        ? Array.from(element.options, (option) => option.selected)
+        : undefined,
+    };
+  }
+
+  function applySnapshot(element, snapshot) {
+    const tag = element.tagName.toLowerCase();
+    const prototype = tag === "textarea" ? HTMLTextAreaElement.prototype
+      : tag === "select" ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(element, snapshot.value);
+    if (snapshot.checked !== undefined && "checked" in element) {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "checked")?.set?.call(element, snapshot.checked);
+    }
+    if (snapshot.selected && tag === "select") {
+      element.options.forEach((option, index) => { option.selected = snapshot.selected[index] === true; });
+    }
+    element.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    element.dispatchEvent(new Event("change", { bubbles: true, composed: true }));
+  }
+
+  async function undoTransaction(transactionId) {
+    const transaction = transactions.get(transactionId);
+    if (!transaction) return { restored_count: 0, conflicts: [], error: "Undo is no longer available for this page." };
+    const conflicts = [];
+    let restored = 0;
+    for (const change of transaction) {
+      const located = locateField(change.identity);
+      if (!located.element) { conflicts.push(`${change.label}: the field is no longer available.`); continue; }
+      const element = located.element;
+      if (element.value !== change.applied.value || (change.applied.checked !== undefined && element.checked !== change.applied.checked)) {
+        conflicts.push(`${change.label}: the field changed after NepForm filled it, so it was left unchanged.`);
+        continue;
+      }
+      applySnapshot(element, change.original);
+      restored += 1;
+    }
+    transactions.delete(transactionId);
+    return { restored_count: restored, conflicts };
+  }
+
   async function fillDocumentValues(items) {
     const results = [];
+    const changes = [];
     for (const item of items) {
       const located = locateField(item);
       if (!located.field) {
@@ -124,6 +173,7 @@
       }
 
       try {
+        const original = snapshotControl(element);
         setter.call(element, valueToApply);
         let inputEvent;
         try {
@@ -149,6 +199,7 @@
           results.push(resultRecord(item, "failed", "The page did not retain the document value after input events."));
           continue;
         }
+        changes.push({ identity: item, label: item.fieldLabel || item.label || item.name || item.id, original, applied: snapshotControl(verified.element) });
         results.push(resultRecord(item, "filled", "The document value was applied and verified."));
       } catch (error) {
         results.push(resultRecord(item, "failed", `The value could not be applied: ${error.message}`));
@@ -158,6 +209,10 @@
     const filled = results.filter((result) => result.status === "filled");
     const skipped = results.filter((result) => result.status === "skipped");
     const failed = results.filter((result) => result.status === "failed");
+    const transaction_id = changes.length
+      ? (globalThis.crypto?.randomUUID?.() || `nepform-${Date.now()}-${Math.random().toString(36).slice(2)}`)
+      : null;
+    if (transaction_id) transactions.set(transaction_id, changes);
     return {
       success: filled.length > 0 && failed.length === 0,
       results,
@@ -165,12 +220,14 @@
       skipped_count: skipped.length,
       failed_count: failed.length,
       filled: filled.map((result) => result.field_id),
+      transaction_id,
       skipped: skipped.map((result) => `${result.field}: ${result.message}`),
       failed: failed.map((result) => `${result.field}: ${result.message}`),
     };
   }
 
   globalThis.__NEPFORM_AI_FILL = fillDocumentValues;
+  globalThis.__NEPFORM_AI_UNDO = undoTransaction;
   if (!globalThis.__NEPFORM_AI_FILL_LISTENER_REGISTERED) {
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (message?.type !== "NEPFORM_FILL_CONTENT") return false;

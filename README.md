@@ -202,7 +202,7 @@ Before the Gemini integration, **32 backend tests passed** under both Python 3.1
 ## Data handling, safety, and limitations
 
 - The database is local, unauthenticated, and unencrypted. Do not expose the API to a network or use it for multiple users.
-- The extension's `/documents/extract` image is sent to Google Gemini after consent and is not retained by this endpoint. Its candidate values stay in browser session storage for up to 15 minutes. The separate PaddleOCR `/documents/upload` route processes images in memory; OCR text and profile values remain in SQLite until explicitly deleted.
+- When `DEEPSEEK_API_KEY` is configured, `/documents/extract` runs OCR locally and sends the extracted text to DeepSeek for classification and structuring; the image is not sent to DeepSeek. Otherwise it uses the configured Gemini image extraction path. Candidate values in the extension remain in session storage for up to 15 minutes. The separate PaddleOCR `/documents/upload` route stores OCR text and profile values in SQLite until explicitly deleted.
 - Deleting a document removes profile values sourced from that document. Deleting the profile leaves saved source OCR documents for separate deletion.
 - The extension uses only non-empty values from the reviewed document candidates. One click fills all suggested matches; unmatched fields stay untouched. Non-empty webpage fields remain protected unless the user explicitly approves overwriting them.
 - OCR and matching candidates may be wrong. Always check the original image and webpage field before filling.

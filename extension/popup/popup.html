@@ -23,14 +23,17 @@
 
       <section class="panel" id="upload-panel" aria-labelledby="upload-title">
         <div class="panel-heading"><span class="overline">YOUR DOCUMENT</span><h2 id="upload-title">Start with your details</h2><p>Upload a citizenship certificate or National Identity Card for review.</p></div>
+        <fieldset class="document-types"><legend>Document type</legend><label class="type-card selected"><input type="radio" name="document-type" value="citizenship" checked><span>Citizenship</span><small>Supported</small></label><label class="type-card unsupported" aria-disabled="true"><input type="radio" disabled><span>Passport</span><small>Not supported yet</small></label></fieldset>
         <label class="dropzone" for="document-file">
           <span class="upload-icon" aria-hidden="true">↑</span>
           <strong id="file-name">Choose a document</strong>
           <span>JPG or PNG · Up to 10 MB</span>
           <input id="document-file" type="file" accept="image/jpeg,image/png">
         </label>
-        <p class="consent-note">The selected image is sent to Google Gemini through your local backend for extraction. Review all results before use. Candidate details stay in temporary browser session storage and expire after 15 minutes.</p>
-        <label class="consent-check"><input id="gemini-consent" type="checkbox"> I agree to send this document to Google Gemini for extraction.</label>
+        <img id="document-preview" class="document-preview hidden" alt="Selected document preview">
+        <button id="remove-file" class="text-button hidden" type="button">Remove selected document</button>
+        <p class="consent-note">This build uses DeepSeek after local OCR. Extracted document text is sent to DeepSeek for classification and structuring; the image is processed locally and is not sent to DeepSeek. Review all results before use.</p>
+        <label class="consent-check"><input id="gemini-consent" type="checkbox"> I agree to send the OCR text from this document to DeepSeek.</label>
         <div id="upload-progress" class="upload-progress hidden" aria-live="polite">
           <div><span id="upload-stage">Preparing upload…</span><span id="upload-percent">0%</span></div>
           <progress id="upload-bar" max="100" value="0">0%</progress>
@@ -40,6 +43,7 @@
 
       <section class="panel hidden" id="review-panel" aria-labelledby="review-title">
         <div class="panel-heading"><span class="overline">CHECK THE RESULTS</span><h2 id="review-title">Verify your details</h2><p>Check each candidate against your document. Correct a reading only from visible document text; leave missing details empty.</p></div>
+        <img id="review-preview" class="document-preview hidden" alt="Document being reviewed">
         <div id="extracted-fields" class="extracted-fields"></div>
         <button id="continue-button" class="primary" type="button">Find matching form fields <span aria-hidden="true">→</span></button>
         <button id="back-button" class="text-button" type="button">Choose a different document</button>
@@ -49,6 +53,8 @@
         <div class="panel-heading"><span class="overline">CURRENT WEBPAGE</span><h2 id="match-title">Review matching values</h2><p>These values come from your reviewed document. Click once to fill all matches; unmatched fields stay untouched for you to complete. The form is never submitted.</p></div>
         <div id="match-list" class="match-list"></div>
         <button id="fill-button" class="primary" type="button" disabled>No matching values</button>
+        <button id="undo-button" class="text-button hidden" type="button">Undo filled values</button>
+        <button id="new-workflow-button" class="text-button" type="button">Start new document</button>
         <button id="rescan-button" class="text-button" type="button">Scan page again</button>
       </section>
 

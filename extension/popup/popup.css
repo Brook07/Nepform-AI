@@ -25,6 +25,14 @@ h1 { margin: 0; font-size: 17px; letter-spacing: -.035em; }
 .panel-heading p { margin: 0 0 16px; color: #6e807a; font-size: 11px; line-height: 1.55; }
 .dropzone { display: flex; min-height: 130px; flex-direction: column; align-items: center; justify-content: center; gap: 7px; border: 1px dashed #a7c9bb; border-radius: 12px; background: #f8fcf9; cursor: pointer; text-align: center; transition: border-color .15s, background .15s; }
 .dropzone:hover { border-color: #438b72; background: #f0f8f3; }
+.document-types { display: flex; gap: 7px; margin: 0 0 11px; padding: 0; border: 0; }
+.document-types legend { margin-bottom: 6px; color: #63766e; font-size: 10px; font-weight: 700; }
+.type-card { display: grid; flex: 1; grid-template-columns: 14px 1fr; align-items: center; gap: 2px 6px; padding: 8px; border: 1px solid #dce8e1; border-radius: 8px; color: #315449; font-size: 10px; cursor: pointer; }
+.type-card input { grid-row: span 2; margin: 0; accent-color: #176c59; }
+.type-card small { color: #6f8b7e; font-size: 8px; }
+.type-card.selected { border-color: #38856c; background: #f0f8f3; }
+.type-card.unsupported { opacity: .55; cursor: not-allowed; }
+.document-preview { display: block; width: 100%; max-height: 180px; margin: 9px 0; border: 1px solid #e1ebe6; border-radius: 8px; background: #f5f8f6; object-fit: contain; }
 .dropzone strong { max-width: 300px; overflow: hidden; color: #244b40; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .dropzone span:last-of-type { color: #8a9994; font-size: 10px; }
 .upload-icon { display: grid; width: 29px; height: 29px; place-items: center; border-radius: 9px; background: #e7f3eb; color: #27765e; font-size: 19px; }

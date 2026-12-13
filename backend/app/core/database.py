@@ -118,6 +118,13 @@ class SQLiteStore:
                     field = ExtractedField.model_validate(field_data)
                     if field.user_verified and field.normalized_value is not None:
                         verified_fields.append((key, str(document_id), field.model_dump_json()))
+                if extraction.document_type != "citizenship":
+                    for group_name, group in (("common_fields", extraction.common_fields), ("document_fields", extraction.document_fields)):
+                        values = group.model_dump() if hasattr(group, "model_dump") else group
+                        for key, field_data in values.items():
+                            field = ExtractedField.model_validate(field_data)
+                            if field.user_verified and field.normalized_value is not None:
+                                verified_fields.append((f"{group_name}.{key}", str(document_id), field.model_dump_json()))
             if not verified_fields:
                 raise ValueError("No user-confirmed fields found")
 

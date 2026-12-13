@@ -13,17 +13,12 @@ function createBackground({ sendMessage = async () => ({ ok: true, result: { fil
       storage: { session: { setAccessLevel() {} } },
       action: { onClicked: { addListener() {} } },
       runtime: { onMessage: { addListener(listener) { state.listener = listener; } } },
-      tabs: {
-        async query() { return [{ id: state.tabId }]; },
-        async sendMessage(tabId, message, options) {
-          state.sent.push({ tabId, message, options });
-          return sendMessage(tabId, message);
-        },
-      },
+      tabs: { async query() { return [{ id: state.tabId }]; } },
       scripting: {
         async executeScript(options) {
           state.scripted.push(options);
-          return [{ result: { fields: [{ field_id: "field-1" }] } }];
+          if (options.files) return [{ result: { fields: [{ field_id: "field-1" }] } }];
+          return [{ result: { filled_count: 1, skipped_count: 0, failed_count: 0 } }];
         },
       },
     },
@@ -40,7 +35,7 @@ function dispatch(state, message) {
   });
 }
 
-test("scans with the Firefox content scripts and routes fill to the scanned tab listener", async () => {
+test("scans and executes fill in the same Firefox tab", async () => {
   const state = createBackground();
   const scan = await dispatch(state, { type: "NEPFORM_INSPECT" });
   assert.equal(scan.ok, true);
@@ -49,10 +44,8 @@ test("scans with the Firefox content scripts and routes fill to the scanned tab 
   const mappings = [{ fieldId: "field-1", value: "Synthetic Name" }];
   const fill = await dispatch(state, { type: "NEPFORM_FILL", approvedFields: mappings });
   assert.equal(fill.ok, true);
-  assert.equal(state.sent[0].tabId, 41);
-  assert.equal(state.sent[0].options.frameId, 0);
-  assert.equal(state.sent[0].message.type, "NEPFORM_FILL_CONTENT");
-  assert.deepEqual(Array.from(state.sent[0].message.approvedFields), mappings);
+  assert.equal(state.scripted[2].target.tabId, 41);
+  assert.deepEqual(Array.from(state.scripted[2].args[0]), mappings);
 });
 
 test("refuses to fill a different active tab than the one that was scanned", async () => {
@@ -62,15 +55,14 @@ test("refuses to fill a different active tab than the one that was scanned", asy
   const fill = await dispatch(state, { type: "NEPFORM_FILL", approvedFields: [] });
   assert.equal(fill.ok, false);
   assert.match(fill.error, /active page changed/i);
-  assert.equal(state.sent.length, 0);
+  assert.equal(state.scripted.length, 1);
 });
 
-test("returns content-script messaging failures to the popup", async () => {
-  const state = createBackground({
-    sendMessage: async () => { throw new Error("No receiving content script"); },
-  });
+test("reinjects the fill logic before running it", async () => {
+  const state = createBackground();
   await dispatch(state, { type: "NEPFORM_INSPECT" });
   const fill = await dispatch(state, { type: "NEPFORM_FILL", approvedFields: [] });
-  assert.equal(fill.ok, false);
-  assert.equal(fill.error, "No receiving content script");
+  assert.equal(fill.ok, true);
+  assert.deepEqual(Array.from(state.scripted[1].files), ["content/content.js", "content/fill.js"]);
+  assert.equal(typeof state.scripted[2].func, "function");
 });

@@ -11,7 +11,9 @@ export async function uploadDocument(file, onProgress = () => {}) {
     const request = new XMLHttpRequest();
     request.open("POST", `${API_BASE_URL}/documents/extract`);
     request.responseType = "json";
-    request.timeout = 60_000;
+    // Classification + structured extraction can require two model calls;
+    // uncertain layouts may also run the local OCR fallback.
+    request.timeout = 240_000;
     request.withCredentials = false;
     request.upload.addEventListener("progress", (event) => {
       if (event.lengthComputable) onProgress("uploading", event.loaded, event.total);
@@ -27,7 +29,7 @@ export async function uploadDocument(file, onProgress = () => {}) {
       resolve(request.response);
     });
     request.addEventListener("error", () => reject(new Error("Could not reach the local backend. Start it at http://127.0.0.1:8000 and try again.")));
-    request.addEventListener("timeout", () => reject(new Error("Document processing took too long. Try again later.")));
+    request.addEventListener("timeout", () => reject(new Error("Document processing exceeded four minutes. Try a smaller, clearer image or check the backend/Gemini connection.")));
     request.send(body);
   });
 }

@@ -7,6 +7,8 @@ const panels = { upload: $("#upload-panel"), review: $("#review-panel"), match: 
 let extractedFields = [];
 let proposedMatches = [];
 let fillCompleted = false;
+let previewUrl = null;
+let currentTransactionId = null;
 const SESSION_KEY = "nepformReview";
 const SESSION_TTL_MS = 15 * 60 * 1000;
 
@@ -69,7 +71,18 @@ $("#document-file").addEventListener("change", (event) => {
   $("#upload-progress").classList.add("hidden");
   $("#upload-bar").value = 0;
   chrome.storage.session.remove(SESSION_KEY);
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  previewUrl = file ? URL.createObjectURL(file) : null;
+  $("#document-preview").classList.toggle("hidden", !previewUrl);
+  $("#document-preview").src = previewUrl || "";
+  $("#remove-file").classList.toggle("hidden", !file);
+  $("#upload-button").disabled = !file || !$("#gemini-consent").checked;
   setNotice();
+});
+
+$("#remove-file").addEventListener("click", () => {
+  $("#document-file").value = "";
+  $("#document-file").dispatchEvent(new Event("change"));
 });
 
 $("#gemini-consent").addEventListener("change", () => {
@@ -91,6 +104,8 @@ $("#upload-button").addEventListener("click", async () => {
     if (!extractedFields.length) throw new Error("No readable fields were returned. Try a clearer image.");
     await saveReview();
     renderExtractedFields();
+    $("#review-preview").src = previewUrl || "";
+    $("#review-preview").classList.toggle("hidden", !previewUrl);
     updateUploadProgress("complete", file.size, file.size);
     showStep("review");
     setNotice("Extraction is a suggestion. Compare each value with your document.");
@@ -226,14 +241,16 @@ function updateFillButton() {
   button.textContent = fillCompleted
     ? "Document values filled"
     : count ? `Fill all ${count} matching value${count === 1 ? "" : "s"}` : "No matching values";
+  button.dataset.matchCount = String(count);
 }
 
 $("#fill-button").addEventListener("click", async () => {
-  const approvedFields = Array.from($("#match-list .match-card")).flatMap((card) => {
-    const value = card.querySelector(".suggested-value")?.value || "";
+  const cards = Array.from($("#match-list").querySelectorAll(".match-card"));
+  const approvedFields = proposedMatches.flatMap((field) => {
+    if (!field.suggestion?.value?.trim()) return [];
+    const card = cards.find((candidate) => candidate.dataset.fieldId === String(field.field_id));
+    const value = card?.querySelector(".suggested-value")?.value || field.suggestion.value;
     if (!value.trim()) return [];
-    const field = proposedMatches.find((candidate) => candidate.field_id === card.dataset.fieldId);
-    if (!field) return [];
     return [{
       field_id: field.field_id,
       control_type: field.control_type,
@@ -245,10 +262,13 @@ $("#fill-button").addEventListener("click", async () => {
       autocomplete: field.autocomplete,
       source_field_key: field.suggestion.key,
       value,
-      overwriteExisting: Boolean(card.querySelector(".overwrite-field")?.checked),
+      overwriteExisting: Boolean(card?.querySelector(".overwrite-field")?.checked),
     }];
   });
-  if (!approvedFields.length) return;
+  if (!approvedFields.length) {
+    setNotice("There are no matched values to fill. Go back and scan the webpage again.", true);
+    return;
+  }
   const button = $("#fill-button");
   button.disabled = true;
   button.textContent = "Filling matching values…";
@@ -257,6 +277,8 @@ $("#fill-button").addEventListener("click", async () => {
     if (result.error) throw new Error(result.error);
     await chrome.storage.session.remove(SESSION_KEY);
     fillCompleted = result.filled_count > 0 && result.skipped_count === 0 && result.failed_count === 0;
+    currentTransactionId = result.transaction_id || null;
+    $("#undo-button").classList.toggle("hidden", !currentTransactionId);
     const unmatched = proposedMatches
       .filter((field) => !field.suggestion)
       .map((field) => ({
@@ -274,6 +296,35 @@ $("#fill-button").addEventListener("click", async () => {
   } finally {
     updateFillButton();
   }
+});
+
+$("#undo-button").addEventListener("click", async () => {
+  if (!currentTransactionId) return;
+  const button = $("#undo-button");
+  button.disabled = true;
+  try {
+    const result = await requestBackground({ type: "NEPFORM_UNDO", transactionId: currentTransactionId });
+    currentTransactionId = null;
+    button.classList.add("hidden");
+    setNotice(`${result.restored_count} field${result.restored_count === 1 ? "" : "s"} restored.${result.conflicts.length ? `\n${result.conflicts.join("\n")}` : ""}`, result.conflicts.length > 0);
+  } catch (error) {
+    setNotice(error.message, true);
+    button.disabled = false;
+  }
+});
+
+$("#new-workflow-button").addEventListener("click", async () => {
+  if (!window.confirm("Start a new document workflow? Current reviewed document values will be cleared.")) return;
+  await chrome.storage.session.remove(SESSION_KEY);
+  extractedFields = [];
+  proposedMatches = [];
+  fillCompleted = false;
+  currentTransactionId = null;
+  $("#undo-button").classList.add("hidden");
+  $("#document-file").value = "";
+  $("#document-file").dispatchEvent(new Event("change"));
+  showStep("upload");
+  setNotice("Previous reviewed values were cleared. Choose a new document.");
 });
 
 $("#back-button").addEventListener("click", () => {

@@ -11,6 +11,10 @@ class OCRDependencyError(RuntimeError):
     """Raised when the PaddleOCR inference dependencies are unavailable."""
 
 
+class OCRProcessingError(RuntimeError):
+    """Raised when PaddleOCR fails while processing an image."""
+
+
 @lru_cache(maxsize=1)
 def _get_ocr_engine():
     try:
@@ -39,13 +43,25 @@ def extract_text(image: np.ndarray) -> list[str]:
 
 
 def extract_ocr_lines(image: np.ndarray) -> list[OCRLine]:
-    """Return text and available OCR confidence without fabricating scores."""
-    results = _get_ocr_engine().predict(image)
+    """Return OCR lines in Paddle's reading order, preserving scores and boxes.
+
+    Low-confidence text is retained and marked for review; coordinates refer to
+    the supplied image, which should remain available to the caller unchanged.
+    """
+    if not isinstance(image, np.ndarray) or image.ndim not in {2, 3} or image.size == 0:
+        raise ValueError("OCR input must be a non-empty decoded image array")
+    try:
+        results = _get_ocr_engine().predict(image)
+    except OCRDependencyError:
+        raise
+    except Exception as exc:
+        raise OCRProcessingError("PaddleOCR failed while recognizing the document image") from exc
     lines: list[OCRLine] = []
     for result in results:
         payload = result.get("res", result) if isinstance(result, dict) else result
         texts = payload.get("rec_texts", []) if isinstance(payload, dict) else []
         scores = payload.get("rec_scores", []) if isinstance(payload, dict) else []
+        boxes = payload.get("rec_polys", payload.get("dt_polys", payload.get("rec_boxes", []))) if isinstance(payload, dict) else []
         for index, text in enumerate(texts):
             if not isinstance(text, str) or not text.strip():
                 continue
@@ -54,5 +70,22 @@ def extract_ocr_lines(image: np.ndarray) -> list[OCRLine]:
                 numeric_score = float(scores[index])
                 if np.isfinite(numeric_score) and 0 <= numeric_score <= 1:
                     confidence = numeric_score
-            lines.append(OCRLine(text=text.strip(), confidence=confidence))
+            bounding_box = _normalize_box(boxes[index]) if index < len(boxes) else None
+            lines.append(OCRLine(text=text.strip(), confidence=confidence, bounding_box=bounding_box))
     return lines
+
+
+def _normalize_box(box: object) -> list[tuple[float, float]] | None:
+    """Normalize Paddle polygon or rectangle output to corner coordinates."""
+    try:
+        points = np.asarray(box, dtype=float)
+        if points.shape == (4,):
+            x1, y1, x2, y2 = points.tolist()
+            points = np.asarray([[x1, y1], [x2, y1], [x2, y2], [x1, y2]], dtype=float)
+        if points.ndim != 2 or points.shape[1] != 2 or len(points) < 3:
+            return None
+        if not np.isfinite(points).all():
+            return None
+        return [(float(x), float(y)) for x, y in points]
+    except (TypeError, ValueError):
+        return None

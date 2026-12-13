@@ -43,7 +43,13 @@ function renderExtraction(extraction) {
   });
 
   fieldList.replaceChildren();
-  Object.entries(extraction.fields).forEach(([key, field]) => {
+  const reviewFields = extraction.document_type === "citizenship"
+    ? Object.entries(extraction.fields)
+    : [
+      ...Object.entries(extraction.common_fields || {}).map(([key, field]) => [`common_fields.${key}`, field]),
+      ...Object.entries(extraction.document_fields || {}).map(([key, field]) => [`document_fields.${key}`, field]),
+    ];
+  Object.entries(reviewFields).forEach(([, [key, field]]) => {
     const card = document.createElement("article");
     const lowConfidence = field.confidence !== null && field.confidence < 0.65;
     card.className = `field-card ${field.status}${lowConfidence ? " low-confidence" : ""}`;
