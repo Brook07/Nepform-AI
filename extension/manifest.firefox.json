@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "NepForm AI",
+  "version": "0.2.6",
+  "description": "Review document information and approve form filling on the page you're viewing.",
+  "action": {
+    "default_title": "Open NepForm AI sidebar"
+  },
+  "sidebar_action": {
+    "default_title": "NepForm AI",
+    "default_panel": "popup/popup.html",
+    "open_at_install": false
+  },
+  "background": {
+    "scripts": ["background/service-worker.js"],
+    "type": "module"
+  },
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["http://127.0.0.1:8000/*"]
+}

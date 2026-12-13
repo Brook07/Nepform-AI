@@ -12,8 +12,8 @@ class ImageValidationError(ValueError):
     """Raised when an upload is not a supported, safe raster image."""
 
 
-def decode_and_preprocess(image_bytes: bytes, content_type: str | None) -> np.ndarray:
-    """Decode an allowed image and return a deskewed, binarized grayscale image."""
+def decode_image(image_bytes: bytes, content_type: str | None) -> np.ndarray:
+    """Validate and decode an allowed image without changing its pixels."""
     if len(image_bytes) > MAX_UPLOAD_BYTES:
         raise ImageValidationError("Image exceeds the 10 MB upload limit")
     if content_type not in ALLOWED_CONTENT_TYPES:
@@ -33,6 +33,12 @@ def decode_and_preprocess(image_bytes: bytes, content_type: str | None) -> np.nd
     if height * width > MAX_IMAGE_PIXELS:
         raise ImageValidationError("Image dimensions exceed the 40 megapixel limit")
 
+    return image
+
+
+def decode_and_preprocess(image_bytes: bytes, content_type: str | None) -> np.ndarray:
+    """Decode an allowed image and return a deskewed, binarized grayscale image."""
+    image = decode_image(image_bytes, content_type)
     grayscale = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     denoised = cv2.medianBlur(grayscale, 3)
     thresholded = cv2.threshold(

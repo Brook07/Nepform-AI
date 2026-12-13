@@ -8,7 +8,8 @@ from app.core.database import SQLiteStore
 from app.schemas.citizenship import CitizenshipExtraction, FieldProvenance, FieldStatus
 from app.schemas.profile import FieldReviewRequest, is_canonical_field
 from app.services.extraction import extract_citizenship
-from app.services.image_processing import ImageValidationError, decode_and_preprocess
+from app.services.gemini_extraction import GeminiExtractionError, extract_with_gemini
+from app.services.image_processing import ImageValidationError, decode_and_preprocess, decode_image
 from app.services.ocr import OCRDependencyError, extract_ocr_lines
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -40,6 +41,26 @@ async def upload_citizenship_document(
 
     extraction = extract_citizenship(lines, uuid4())
     store.save_document(extraction)
+    return extraction
+
+
+@router.post("/extract")
+async def extract_document_with_gemini(file: UploadFile = File(...)) -> CitizenshipExtraction:
+    """Validate an image and extract reviewable citizenship candidates with Gemini."""
+    try:
+        image_bytes = await file.read(10 * 1024 * 1024 + 1)
+        # Reuse the existing signature, decoding, and dimension limits before forwarding.
+        decode_image(image_bytes, file.content_type)
+        extraction = await extract_with_gemini(image_bytes, file.content_type or "")
+    except ImageValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except GeminiExtractionError as exc:
+        status_code = 503 if "not configured" in str(exc) else 502
+        if "quota" in str(exc) or "rate limit" in str(exc):
+            status_code = 429
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    finally:
+        await file.close()
     return extraction
 
 

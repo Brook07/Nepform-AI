@@ -1,17 +1,16 @@
 {
   "manifest_version": 3,
   "name": "NepForm AI",
-  "version": "0.1.0",
-  "description": "Review citizenship extraction and approve local form assistance.",
+  "version": "0.2.6",
+  "description": "Review document information and approve form filling on the page you're viewing.",
   "action": {
     "default_popup": "popup/popup.html",
     "default_title": "NepForm AI"
   },
-  "permissions": [
-    "activeTab",
-    "scripting"
-  ],
-  "host_permissions": [
-    "http://127.0.0.1:8000/*"
-  ]
+  "background": {
+    "service_worker": "background/service-worker.js",
+    "type": "module"
+  },
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["http://127.0.0.1:8000/*"]
 }

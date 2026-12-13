@@ -22,7 +22,7 @@ class OCRLine(BaseModel):
 class FieldProvenance(BaseModel):
     document_id: UUID
     line_indices: list[int] = Field(default_factory=list)
-    method: Literal["ocr", "user_review"] = "ocr"
+    method: Literal["ocr", "gemini", "user_review"] = "ocr"
 
 
 class ExtractedField(BaseModel):
@@ -55,6 +55,7 @@ class CitizenshipFields(BaseModel):
     date_of_birth_bs: ExtractedField = Field(default_factory=ExtractedField)
     date_of_birth_ad: ExtractedField = Field(default_factory=ExtractedField)
     citizenship_number: ExtractedField = Field(default_factory=ExtractedField)
+    national_id_number: ExtractedField = Field(default_factory=ExtractedField)
     gender: ExtractedField = Field(default_factory=ExtractedField)
     father_name: ExtractedField = Field(default_factory=ExtractedField)
     mother_name: ExtractedField = Field(default_factory=ExtractedField)
@@ -69,6 +70,6 @@ class CitizenshipFields(BaseModel):
 
 class CitizenshipExtraction(BaseModel):
     document_id: UUID
-    document_type: Literal["citizenship"] = "citizenship"
+    document_type: Literal["citizenship", "national_identity_card", "other"] = "citizenship"
     raw_ocr_text: list[OCRLine]
     fields: CitizenshipFields

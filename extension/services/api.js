@@ -1,0 +1,33 @@
+import { validateDocument } from "./document.js";
+
+const API_BASE_URL = "http://127.0.0.1:8000";
+
+export async function uploadDocument(file, onProgress = () => {}) {
+  validateDocument(file);
+  const body = new FormData();
+  body.append("file", file, file.name);
+
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", `${API_BASE_URL}/documents/extract`);
+    request.responseType = "json";
+    request.timeout = 60_000;
+    request.withCredentials = false;
+    request.upload.addEventListener("progress", (event) => {
+      if (event.lengthComputable) onProgress("uploading", event.loaded, event.total);
+    });
+    request.addEventListener("load", () => {
+      if (request.status < 200 || request.status >= 300) {
+        const detail = request.response?.detail;
+        if (typeof detail === "string") return reject(new Error(detail));
+        if (request.status >= 500) return reject(new Error("Document processing is temporarily unavailable. Try again later."));
+        return reject(new Error(`Document upload was rejected (HTTP ${request.status}).`));
+      }
+      onProgress("processing", file.size, file.size);
+      resolve(request.response);
+    });
+    request.addEventListener("error", () => reject(new Error("Could not reach the local backend. Start it at http://127.0.0.1:8000 and try again.")));
+    request.addEventListener("timeout", () => reject(new Error("Document processing took too long. Try again later.")));
+    request.send(body);
+  });
+}

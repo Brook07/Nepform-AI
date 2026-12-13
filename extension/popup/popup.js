@@ -1,158 +1,285 @@
-const healthUrl = "http://127.0.0.1:8000/health";
-const statusMessage = document.querySelector("#connection-status");
-const statusIndicator = document.querySelector("#status-indicator");
-const checkButton = document.querySelector("#check-button");
-const inspectButton = document.querySelector("#inspect-button");
-const inspectionStatus = document.querySelector("#inspection-status");
-const fieldResults = document.querySelector("#field-results");
-const fillButton = document.querySelector("#fill-button");
-let inspectedTabId = null;
+import { normalizeExtractedFields } from "../services/document.js";
+import { suggestMatches } from "../services/form-matching.js";
+import { uploadDocument } from "../services/api.js";
 
-async function checkBackend() {
-  statusMessage.textContent = "Checking local backend…";
-  statusIndicator.className = "indicator checking";
-  checkButton.disabled = true;
+const $ = (selector) => document.querySelector(selector);
+const panels = { upload: $("#upload-panel"), review: $("#review-panel"), match: $("#match-panel") };
+let extractedFields = [];
+let proposedMatches = [];
+let fillCompleted = false;
+const SESSION_KEY = "nepformReview";
+const SESSION_TTL_MS = 15 * 60 * 1000;
 
+restoreReview();
+
+async function restoreReview() {
   try {
-    const response = await fetch(healthUrl, { signal: AbortSignal.timeout(4000) });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
-    const result = await response.json();
-    if (result.status !== "ok") throw new Error("Unexpected health response");
-
-    statusMessage.textContent = "Connected and running";
-    statusIndicator.className = "indicator connected";
-  } catch {
-    statusMessage.textContent = "Not connected. Start the backend and retry.";
-    statusIndicator.className = "indicator disconnected";
-  } finally {
-    checkButton.disabled = false;
-  }
-}
-
-checkButton.addEventListener("click", checkBackend);
-checkBackend();
-
-inspectButton.addEventListener("click", inspectCurrentTab);
-
-async function inspectCurrentTab() {
-  inspectButton.disabled = true;
-  inspectionStatus.textContent = "Inspecting visible form controls…";
-  fieldResults.replaceChildren();
-  try {
-    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    if (!tab?.id) throw new Error("No active browser tab was found.");
-    const [injected] = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      files: ["content/content.js"],
-    });
-    if (!injected?.result) throw new Error("The page did not return form metadata.");
-
-    inspectedTabId = tab.id;
-    const { nonempty_field_ids: nonemptyFieldIds = [], ...metadata } = injected.result;
-    const response = await fetch("http://127.0.0.1:8000/forms/match", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(metadata),
-      signal: AbortSignal.timeout(6000),
-    });
-    if (!response.ok) throw new Error(`Local API returned HTTP ${response.status}.`);
-    const result = await response.json();
-    for (const match of result.matches) {
-      const item = document.createElement("li");
-      item.className = `match-card${match.eligible_for_review ? "" : " ineligible"}`;
-      item.dataset.fieldId = match.field_id;
-      const label = document.createElement("strong");
-      label.className = "match-label";
-      label.textContent = match.original_label || "Unlabelled field";
-      const mapping = document.createElement("p");
-      mapping.className = "match-meta";
-      mapping.textContent = match.suggested_profile_field
-        ? `${match.suggested_profile_field} · ${match.method} · ${match.method === "semantic" ? "cosine similarity" : "rule score"} ${match.confidence.toFixed(3)} · ${match.compatibility}`
-        : "No safe profile mapping";
-      const explanation = document.createElement("p");
-      explanation.className = "match-meta";
-      explanation.textContent = match.explanation;
-      item.append(label, mapping, explanation);
-      if (match.suggested_value !== null && match.suggested_value !== undefined) {
-        const value = document.createElement("input");
-        value.type = "text";
-        value.className = "approved-value";
-        value.maxLength = 2000;
-        value.setAttribute("aria-label", `Reviewed value for ${match.suggested_profile_field}`);
-        value.value = match.suggested_value;
-        item.append(value);
-      }
-      const approveLabel = document.createElement("label");
-      approveLabel.className = "check-row approve-control";
-      const approve = document.createElement("input");
-      approve.type = "checkbox";
-      approve.className = "approve-field";
-      approve.disabled = !match.eligible_for_review || !match.suggested_value;
-      const approveText = document.createElement("span");
-      approveText.textContent = "Approve this value for filling";
-      approveLabel.append(approve, approveText);
-      item.append(approveLabel);
-      if (nonemptyFieldIds.includes(match.field_id)) {
-        const overwriteLabel = document.createElement("label");
-        overwriteLabel.className = "check-row";
-        const overwrite = document.createElement("input");
-        overwrite.type = "checkbox";
-        overwrite.className = "overwrite-field";
-        const overwriteText = document.createElement("span");
-        overwriteText.textContent = "I explicitly approve replacing the existing value";
-        overwriteLabel.append(overwrite, overwriteText);
-        item.append(overwriteLabel);
-      }
-      fieldResults.append(item);
+    const saved = (await chrome.storage.session.get(SESSION_KEY))[SESSION_KEY];
+    if (!saved) return;
+    if (saved.expiresAt <= Date.now()) {
+      await chrome.storage.session.remove(SESSION_KEY);
+      return;
     }
-    fillButton.disabled = false;
-    inspectionStatus.textContent = `${result.matches.length} field(s) reviewed. ${result.skipped_count} sensitive or unsupported control(s) skipped. ${result.model_name ? `Model: ${result.model_name}` : ""}`;
-  } catch (error) {
-    inspectionStatus.textContent = error.message.includes("Cannot access")
-      ? "This browser page does not allow inspection. Try a regular website tab."
-      : `Could not inspect this tab: ${error.message}`;
-  } finally {
-    inspectButton.disabled = false;
+    extractedFields = saved.fields;
+    renderExtractedFields();
+    showStep("review");
+    setNotice("Your temporary review is ready. It will be cleared after 15 minutes.");
+  } catch {
+    // Session storage can be unavailable in restricted browser contexts.
   }
 }
 
-fillButton.addEventListener("click", async () => {
-  if (!inspectedTabId) return;
-  const approved = Array.from(fieldResults.querySelectorAll(".match-card")).flatMap((card) => {
-    if (!card.querySelector(".approve-field")?.checked) return [];
-    const value = card.querySelector(".approved-value")?.value ?? "";
+async function saveReview() {
+  await chrome.storage.session.set({
+    [SESSION_KEY]: { fields: extractedFields, expiresAt: Date.now() + SESSION_TTL_MS },
+  });
+}
+
+function showStep(name) {
+  Object.entries(panels).forEach(([key, panel]) => panel.classList.toggle("hidden", key !== name));
+  document.querySelectorAll(".step").forEach((step) => {
+    step.classList.toggle("active", step.dataset.step === name);
+    if (step.dataset.step === name) step.setAttribute("aria-current", "step");
+    else step.removeAttribute("aria-current");
+  });
+}
+
+function setNotice(message = "", isError = false) {
+  const notice = $("#notice");
+  notice.textContent = message;
+  notice.classList.toggle("error", isError);
+}
+
+function requestBackground(message) {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage(message, (response) => {
+      const runtimeError = chrome.runtime.lastError;
+      if (runtimeError) return reject(new Error(runtimeError.message));
+      if (!response?.ok) return reject(new Error(response?.error || "The extension could not complete this action."));
+      resolve(response.result);
+    });
+  });
+}
+
+$("#document-file").addEventListener("change", (event) => {
+  const file = event.target.files?.[0];
+  $("#file-name").textContent = file?.name || "Choose a document";
+  $("#gemini-consent").checked = false;
+  $("#upload-button").disabled = !file || !$("#gemini-consent").checked;
+  $("#upload-progress").classList.add("hidden");
+  $("#upload-bar").value = 0;
+  chrome.storage.session.remove(SESSION_KEY);
+  setNotice();
+});
+
+$("#gemini-consent").addEventListener("change", () => {
+  $("#upload-button").disabled = !$("#document-file").files?.[0] || !$("#gemini-consent").checked;
+});
+
+$("#upload-button").addEventListener("click", async () => {
+  const file = $("#document-file").files?.[0];
+  if (!file) return;
+  const button = $("#upload-button");
+  button.disabled = true;
+  button.textContent = "Uploading document…";
+  $("#upload-progress").classList.remove("hidden");
+  updateUploadProgress("uploading", 0, file.size);
+  setNotice("Connecting to the document processing service. This can take a moment.");
+  try {
+    const result = await uploadDocument(file, updateUploadProgress);
+    extractedFields = normalizeExtractedFields(result);
+    if (!extractedFields.length) throw new Error("No readable fields were returned. Try a clearer image.");
+    await saveReview();
+    renderExtractedFields();
+    updateUploadProgress("complete", file.size, file.size);
+    showStep("review");
+    setNotice("Extraction is a suggestion. Compare each value with your document.");
+  } catch (error) {
+    $("#upload-progress").classList.add("hidden");
+    setNotice(error.message, true);
+  } finally {
+    button.innerHTML = 'Upload and extract <span aria-hidden="true">→</span>';
+    button.disabled = !$("#document-file").files?.[0] || !$("#gemini-consent").checked;
+  }
+});
+
+function updateUploadProgress(stage, loaded, total) {
+  const percent = total ? Math.min(100, Math.round((loaded / total) * 100)) : 0;
+  const stageText = {
+    uploading: percent >= 100 ? "Upload complete — waiting for extraction…" : "Uploading document…",
+    processing: "Document uploaded — extracting details…",
+    complete: "Extraction complete",
+  };
+  $("#upload-stage").textContent = stageText[stage] || "Processing document…";
+  $("#upload-percent").textContent = `${percent}%`;
+  $("#upload-bar").value = percent;
+  $("#upload-bar").setAttribute("aria-label", `${stageText[stage] || "Processing document"} ${percent}%`);
+}
+
+function renderExtractedFields() {
+  const container = $("#extracted-fields");
+  container.replaceChildren();
+  for (const field of extractedFields) {
+    const card = document.createElement("label");
+    card.className = "field-card";
+    const title = document.createElement("span");
+    title.className = "field-title";
+    const name = document.createElement("span");
+    name.textContent = field.label;
+    const confidence = document.createElement("span");
+    confidence.textContent = field.confidence === null ? "Review" : `${Math.round(field.confidence * 100)}% confidence`;
+    title.append(name, confidence);
+    const input = document.createElement("input");
+    input.type = "text";
+    input.value = field.value;
+    input.maxLength = 500;
+    input.setAttribute("aria-label", `Verify ${field.label}`);
+    input.addEventListener("input", () => {
+      field.value = input.value;
+      saveReview();
+    });
+    card.append(title, input);
+    if (field.original && field.original !== field.value) {
+      const original = document.createElement("span");
+      original.className = "field-original";
+      original.textContent = `Source text: ${field.original}`;
+      card.append(original);
+    }
+    container.append(card);
+  }
+}
+
+$("#continue-button").addEventListener("click", async () => {
+  const button = $("#continue-button");
+  button.disabled = true;
+  button.textContent = "Scanning this page…";
+  setNotice("Reading visible form labels and control details only.");
+  try {
+    const result = await requestBackground({ type: "NEPFORM_INSPECT" });
+    proposedMatches = suggestMatches(result.fields || [], extractedFields.filter((field) => field.value.trim()));
+    renderMatches(result);
+    showStep("match");
+    const matchedCount = proposedMatches.filter((field) => field.suggestion?.value?.trim()).length;
+    setNotice(matchedCount
+      ? `${matchedCount} matching document value${matchedCount === 1 ? " is" : "s are"} ready to fill.`
+      : "No matching document values found. You can complete the fields on the website yourself.");
+  } catch (error) {
+    setNotice(error.message.includes("Cannot access") ? "Chrome does not allow this page to be inspected. Try a regular website tab." : error.message, true);
+  } finally {
+    button.innerHTML = 'Find matching form fields <span aria-hidden="true">→</span>';
+    button.disabled = false;
+  }
+});
+
+function renderMatches(inspection) {
+  fillCompleted = false;
+  const container = $("#match-list");
+  container.replaceChildren();
+  for (const field of proposedMatches) {
+    const card = document.createElement("article");
+    card.className = `match-card${field.suggestion ? "" : " unmatched"}`;
+    card.dataset.fieldId = field.field_id;
+    const row = document.createElement("div");
+    row.className = "match-topline";
+    const label = document.createElement("span");
+    label.className = "match-label";
+    label.textContent = field.label || field.name || field.id || "Unlabelled field";
+    row.append(label);
+    card.append(row);
+    if (field.suggestion) {
+      const value = document.createElement("input");
+      value.type = "text";
+      value.className = "suggested-value";
+      value.value = field.suggestion.value;
+      value.readOnly = true;
+      value.maxLength = 500;
+      value.setAttribute("aria-label", `Review value for ${label.textContent}`);
+      card.append(value);
+      const hint = document.createElement("p");
+      hint.className = "match-hint";
+      hint.textContent = `Matched from ${field.suggestion.label} in your reviewed document.`;
+      card.append(hint);
+      const overwrite = document.createElement("label");
+      overwrite.className = "match-hint";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.className = "overwrite-field";
+      checkbox.disabled = !inspection.nonempty_field_ids?.includes(field.field_id);
+      overwrite.append(checkbox, document.createTextNode(" Allow replacing an existing value"));
+      card.append(overwrite);
+    } else {
+      const hint = document.createElement("p");
+      hint.className = "match-hint";
+      hint.textContent = "No clear document value matched. This field will stay untouched for you to complete.";
+      card.append(hint);
+    }
+    container.append(card);
+  }
+  updateFillButton();
+}
+
+function updateFillButton() {
+  const count = Array.from($("#match-list").querySelectorAll(".suggested-value"))
+    .filter((input) => input.value.trim()).length;
+  const button = $("#fill-button");
+  button.disabled = count === 0 || fillCompleted;
+  button.textContent = fillCompleted
+    ? "Document values filled"
+    : count ? `Fill all ${count} matching value${count === 1 ? "" : "s"}` : "No matching values";
+}
+
+$("#fill-button").addEventListener("click", async () => {
+  const approvedFields = Array.from($("#match-list .match-card")).flatMap((card) => {
+    const value = card.querySelector(".suggested-value")?.value || "";
     if (!value.trim()) return [];
+    const field = proposedMatches.find((candidate) => candidate.field_id === card.dataset.fieldId);
+    if (!field) return [];
     return [{
-      fieldId: card.dataset.fieldId,
+      field_id: field.field_id,
+      control_type: field.control_type,
+      input_type: field.input_type,
+      id: field.id,
+      name: field.name,
+      label: field.label,
+      placeholder: field.placeholder,
+      autocomplete: field.autocomplete,
+      source_field_key: field.suggestion.key,
       value,
       overwriteExisting: Boolean(card.querySelector(".overwrite-field")?.checked),
     }];
   });
-  if (!approved.length) {
-    inspectionStatus.textContent = "Approve at least one compatible field before filling.";
-    return;
-  }
-  fillButton.disabled = true;
+  if (!approvedFields.length) return;
+  const button = $("#fill-button");
+  button.disabled = true;
+  button.textContent = "Filling matching values…";
   try {
-    await chrome.scripting.executeScript({
-      target: { tabId: inspectedTabId }, files: ["content/fill.js"],
-    });
-    const [result] = await chrome.scripting.executeScript({
-      target: { tabId: inspectedTabId },
-      args: [approved],
-      func: (items) => globalThis.__NEPFORM_AI_FILL?.(items) || { error: "Page inspection expired. Inspect the page again." },
-    });
-    if (result?.result?.error) throw new Error(result.result.error);
-    const details = result?.result || { filled: [], skipped: ["Page did not return a fill result."] };
-    const labelsById = new Map(Array.from(fieldResults.querySelectorAll(".match-card")).map((card) => [
-      card.dataset.fieldId, card.querySelector(".match-label")?.textContent || card.dataset.fieldId,
-    ]));
-    const filledLabels = details.filled.map((fieldId) => labelsById.get(fieldId) || fieldId);
-    inspectionStatus.textContent = `${filledLabels.length} field(s) filled${filledLabels.length ? `: ${filledLabels.join(", ")}` : ""}. ${details.skipped.length ? `Skipped: ${details.skipped.join("; ")}` : "No fields skipped."} The page was not submitted.`;
+    const result = await requestBackground({ type: "NEPFORM_FILL", approvedFields });
+    if (result.error) throw new Error(result.error);
+    await chrome.storage.session.remove(SESSION_KEY);
+    fillCompleted = result.filled_count > 0 && result.skipped_count === 0 && result.failed_count === 0;
+    const unmatched = proposedMatches
+      .filter((field) => !field.suggestion)
+      .map((field) => ({
+        field: field.label || field.name || field.id || "Unlabelled field",
+        status: "skipped",
+        message: "No reviewed document value matched this field.",
+      }));
+    const allResults = [...result.results, ...unmatched];
+    const skippedCount = result.skipped_count + unmatched.length;
+    const counts = `${result.filled_count} filled, ${skippedCount} skipped, ${result.failed_count} failed.`;
+    const details = allResults.map((item) => `${item.field}: ${item.status} — ${item.message}`).join("\n");
+    setNotice(`${counts}${details ? `\n${details}` : ""}${result.filled_count ? "\nThe form was not submitted." : ""}`, result.failed_count > 0);
   } catch (error) {
-    inspectionStatus.textContent = `Could not fill approved fields: ${error.message}`;
+    setNotice(error.message, true);
   } finally {
-    fillButton.disabled = false;
+    updateFillButton();
   }
 });
+
+$("#back-button").addEventListener("click", () => {
+  chrome.storage.session.remove(SESSION_KEY);
+  extractedFields = [];
+  showStep("upload");
+  setNotice();
+});
+$("#rescan-button").addEventListener("click", () => { showStep("review"); $("#continue-button").click(); });
