@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>NepForm AI – OCR Playground</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="hero">
+        <p class="eyebrow">LOCAL LM STUDIO OCR</p>
+        <h1>NepForm AI <span>OCR Playground</span></h1>
+        <p class="intro">Read Nepali Devanagari and English letters, numbers, punctuation, symbols, and sentences from document images.</p>
+      </header>
+
+      <section class="workspace" aria-label="OCR test workspace">
+        <div class="input-column">
+          <section class="card upload-card" aria-labelledby="upload-heading">
+            <div class="section-heading">
+              <div><p class="eyebrow">STEP 1</p><h2 id="upload-heading">Choose an image</h2></div>
+              <span id="provider-chip" class="privacy-chip">Checking LM Studio…</span>
+            </div>
+            <p class="muted">JPG, JPEG or PNG · maximum 10 MB · images are not saved</p>
+            <label id="dropzone" class="dropzone" for="image-input" tabindex="0">
+              <span class="upload-icon" aria-hidden="true">↑</span>
+              <strong id="file-name">Drop an image here or browse</strong>
+              <span>Identity document image</span>
+              <input id="image-input" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png">
+            </label>
+            <div id="preview-wrap" class="preview-wrap hidden">
+              <img id="image-preview" alt="Preview of selected identity document">
+              <div id="file-meta" class="file-meta"></div>
+            </div>
+            <label class="consent-row" for="consent-checkbox">
+              <input id="consent-checkbox" type="checkbox" disabled>
+              <span>I agree to process this image locally with LM Studio.</span>
+            </label>
+            <button id="extract-button" class="primary" type="button" disabled>Extract Text</button>
+          </section>
+
+          <section class="card info-card">
+            <span class="info-mark" aria-hidden="true">i</span>
+            <p id="privacy-disclosure">Loading provider and data handling details…</p>
+          </section>
+        </div>
+
+        <section class="card results-card" aria-labelledby="results-heading">
+          <div class="section-heading result-heading">
+            <div><p class="eyebrow">STEP 2</p><h2 id="results-heading">Extracted text</h2></div>
+            <span id="line-count" class="count-chip">No result</span>
+          </div>
+          <div id="status" class="status" role="status" aria-live="polite">Choose an image to begin.</div>
+          <label class="sr-only" for="extracted-text">All extracted OCR text</label>
+          <textarea id="extracted-text" readonly placeholder="Extracted text will appear here…"></textarea>
+          <div class="result-actions">
+            <button id="copy-button" class="secondary" type="button" disabled>Copy Text</button>
+            <button id="clear-button" class="text-button" type="button">Clear</button>
+          </div>
+          <div class="lines-heading"><h3>Transcribed lines</h3><span>Model confidence and coordinates are unavailable</span></div>
+          <ol id="line-list" class="line-list"><li class="empty-lines">No lines extracted yet.</li></ol>
+        </section>
+      </section>
+      <footer>Use only documents you are authorized to process. Verify every line against the source image; transcription can be incomplete or incorrect.</footer>
+    </main>
+  </body>
+</html>

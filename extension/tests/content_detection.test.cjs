@@ -76,3 +76,29 @@ test("omits hidden and disabled controls and reports sensitive or unsupported in
     { control_type: "input", reason: "unsupported" },
   ]);
 });
+
+test("detects radio groups, checkboxes, input types, and nearby form context without reading values", () => {
+  const legend = { tagName: "LEGEND", innerText: "Gender", textContent: "Gender" };
+  const fieldset = { querySelector: () => legend };
+  const female = makeElement({ type: "radio", name: "gender", id: "gender-female", value: "F", labels: [{ innerText: "Female", textContent: "Female", getClientRects: () => [{}] }] });
+  const male = makeElement({ type: "radio", name: "gender", id: "gender-male", value: "M", labels: [{ innerText: "Male", textContent: "Male", getClientRects: () => [{}] }] });
+  female.closest = male.closest = () => fieldset;
+  const fields = inspect([
+    female,
+    male,
+    makeElement({ type: "checkbox", name: "accept_terms", id: "accept-terms", labels: [{ innerText: "Accept terms", textContent: "Accept terms", getClientRects: () => [{}] }] }),
+    makeElement({ type: "email", name: "email", autocomplete: "email" }),
+    makeElement({ type: "tel", name: "mobile_number" }),
+    makeElement({ type: "date", name: "date_of_birth" }),
+    makeElement({ type: "text", name: "captcha_response" }),
+  ]);
+  assert.equal(fields.fields.length, 5);
+  assert.equal(fields.fields[0].input_type, "radio");
+  assert.equal(fields.fields[0].label, "Gender");
+  assert.deepEqual(fields.fields[0].options, ["F", "Female", "M", "Male"]);
+  assert.equal(fields.fields[1].input_type, "checkbox");
+  assert.equal(fields.fields[2].input_type, "email");
+  assert.equal(fields.fields[3].input_type, "tel");
+  assert.equal(fields.fields[4].input_type, "date");
+  assert.equal(fields.skipped.at(-1).reason, "sensitive");
+});

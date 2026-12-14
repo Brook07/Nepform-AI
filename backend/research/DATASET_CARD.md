@@ -7,7 +7,7 @@
 - Ground truth: separate UTF-8 transcriptions for each source image.
 - Variants: each source has 2.5-degree global rotation, perspective skew, low illumination, Gaussian blur, low contrast, and deterministic Gaussian noise. `generate_ocr_variants.py` regenerates the 12 variants and manifest.
 - Split: evaluation-only; no training split because the set is far too small for model training.
-- Metrics: CER and whitespace-token WER from actual PaddleOCR predictions after the API's OpenCV preprocessing.
+- Historical metrics: CER and whitespace-token WER from actual PaddleOCR predictions before the project's switch to Tesseract. These values are not results for the current OCR engine.
 - Known limitation: fourteen images are derived from two source specimens. They are not fourteen independent documents and cannot support population-level accuracy claims.
 
 ## Extraction set

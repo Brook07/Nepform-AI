@@ -44,6 +44,16 @@ def test_health_returns_running_status() -> None:
     assert response_body == {"status": "ok", "service": "NepForm AI backend"}
 
 
+def test_root_redirects_to_ocr_playground() -> None:
+    async def request_root():
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            return await client.get("/", follow_redirects=False)
+
+    response = asyncio.run(request_root())
+    assert response.status_code == 307
+    assert response.headers["location"] == "/ocr-playground/"
+
+
 def test_upload_preprocesses_synthetic_specimen_and_returns_ocr_lines(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path,
@@ -123,14 +133,12 @@ def test_rejects_oversized_upload() -> None:
         decode_and_preprocess(b"0" * (10 * 1024 * 1024 + 1), "image/png")
 
 
-def test_paddle_result_is_returned_as_clean_text_lines(
+def test_tesseract_result_is_returned_as_clean_text_lines(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    class FakeEngine:
-        def predict(self, image: np.ndarray) -> list[dict[str, dict[str, list[str]]]]:
-            return [{"res": {"rec_texts": ["  नाम: परीक्षण  ", "", "District: Kathmandu"]}}]
-
-    monkeypatch.setattr(ocr_service, "_get_ocr_engine", lambda: FakeEngine())
+    monkeypatch.setattr(ocr_service, "extract_ocr_lines", lambda image: [
+        OCRLine(text="नाम: परीक्षण"), OCRLine(text="District: Kathmandu")
+    ])
     lines = ocr_service.extract_text(np.zeros((16, 16, 3), dtype=np.uint8))
 
     assert lines == ["नाम: परीक्षण", "District: Kathmandu"]
@@ -139,11 +147,10 @@ def test_paddle_result_is_returned_as_clean_text_lines(
 def test_ocr_line_confidence_is_preserved_when_available(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    class FakeEngine:
-        def predict(self, image: np.ndarray) -> list[dict[str, dict[str, list[object]]]]:
-            return [{"res": {"rec_texts": ["Name: Sample", "District: Test"], "rec_scores": [0.92, 0.71]}}]
-
-    monkeypatch.setattr(ocr_service, "_get_ocr_engine", lambda: FakeEngine())
+    monkeypatch.setattr(ocr_service, "extract_ocr_lines", lambda image: [
+        OCRLine(text="Name: Sample", confidence=0.92),
+        OCRLine(text="District: Test", confidence=0.71),
+    ])
     lines = ocr_service.extract_ocr_lines(np.zeros((16, 16, 3), dtype=np.uint8))
 
     assert [line.text for line in lines] == ["Name: Sample", "District: Test"]

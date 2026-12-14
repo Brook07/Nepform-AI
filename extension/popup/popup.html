@@ -16,43 +16,46 @@
       </header>
 
       <div class="steps" aria-label="Workflow progress">
-        <span class="step active" data-step="upload"><i>1</i> Document</span>
-        <span class="step" data-step="review"><i>2</i> Verify</span>
-        <span class="step" data-step="match"><i>3</i> Fill</span>
+        <span class="step active" data-step="upload"><i>1</i> Profile</span>
+        <span class="step" data-step="review"><i>2</i> Scan</span>
+        <span class="step" data-step="match"><i>3</i> Review &amp; fill</span>
       </div>
 
       <section class="panel" id="upload-panel" aria-labelledby="upload-title">
-        <div class="panel-heading"><span class="overline">YOUR DOCUMENT</span><h2 id="upload-title">Start with your details</h2><p>Upload a citizenship certificate or National Identity Card for review.</p></div>
-        <fieldset class="document-types"><legend>Document type</legend><label class="type-card selected"><input type="radio" name="document-type" value="citizenship" checked><span>Citizenship</span><small>Supported</small></label><label class="type-card unsupported" aria-disabled="true"><input type="radio" disabled><span>Passport</span><small>Not supported yet</small></label></fieldset>
-        <label class="dropzone" for="document-file">
-          <span class="upload-icon" aria-hidden="true">↑</span>
-          <strong id="file-name">Choose a document</strong>
-          <span>JPG or PNG · Up to 10 MB</span>
-          <input id="document-file" type="file" accept="image/jpeg,image/png">
-        </label>
-        <img id="document-preview" class="document-preview hidden" alt="Selected document preview">
-        <button id="remove-file" class="text-button hidden" type="button">Remove selected document</button>
-        <p class="consent-note">This build uses DeepSeek after local OCR. Extracted document text is sent to DeepSeek for classification and structuring; the image is processed locally and is not sent to DeepSeek. Review all results before use.</p>
-        <label class="consent-check"><input id="gemini-consent" type="checkbox"> I agree to send the OCR text from this document to DeepSeek.</label>
-        <div id="upload-progress" class="upload-progress hidden" aria-live="polite">
-          <div><span id="upload-stage">Preparing upload…</span><span id="upload-percent">0%</span></div>
-          <progress id="upload-bar" max="100" value="0">0%</progress>
+        <div class="panel-heading"><span class="overline">VERIFIED PROFILE</span><h2 id="upload-title">Fill from information you approved</h2><p>NepForm reads only values you verified and saved in your local profile. Unreviewed document extraction is never used for form filling.</p></div>
+        <div class="profile-actions">
+          <button id="open-profile-button" class="secondary" type="button">Upload &amp; review a document</button>
+          <p class="match-hint">Profile values stay in the local backend. The extension requests only suggested matches for fields on this page.</p>
         </div>
-        <button id="upload-button" class="primary" type="button" disabled>Upload and extract <span aria-hidden="true">→</span></button>
+        <button id="scan-button" class="primary" type="button">Scan this page for form fields <span aria-hidden="true">→</span></button>
+      </section>
+
+      <section class="panel hidden" id="document-panel" aria-labelledby="document-title">
+        <div class="panel-heading"><span class="overline">DOCUMENT REVIEW</span><h2 id="document-title">Upload and verify information</h2><p>Select a JPEG or PNG. Review and verify extracted values here before saving them to your profile.</p></div>
+        <label class="file-picker" for="document-file"><span id="document-file-name">Choose document image</span>
+          <input id="document-file" type="file" accept="image/png,image/jpeg">
+        </label>
+        <p id="document-disclosure" class="consent-note">Loading provider data-handling details…</p>
+        <label class="consent-check"><input id="document-consent" type="checkbox" disabled><span id="document-consent-label">I agree to send the described data to the configured provider.</span></label>
+        <button id="document-upload-button" class="primary" type="button" disabled>Upload and extract</button>
+        <img id="document-preview" class="document-preview hidden" alt="Selected identity document preview">
+        <div id="document-fields" class="extracted-fields"></div>
+        <button id="document-approve-button" class="primary hidden" type="button">Approve verified fields to profile</button>
+        <button id="document-delete-button" class="text-button hidden" type="button">Delete this document</button>
+        <button id="document-back-button" class="text-button" type="button">Back to form filling</button>
       </section>
 
       <section class="panel hidden" id="review-panel" aria-labelledby="review-title">
-        <div class="panel-heading"><span class="overline">CHECK THE RESULTS</span><h2 id="review-title">Verify your details</h2><p>Check each candidate against your document. Correct a reading only from visible document text; leave missing details empty.</p></div>
-        <img id="review-preview" class="document-preview hidden" alt="Document being reviewed">
-        <div id="extracted-fields" class="extracted-fields"></div>
-        <button id="continue-button" class="primary" type="button">Find matching form fields <span aria-hidden="true">→</span></button>
-        <button id="back-button" class="text-button" type="button">Choose a different document</button>
+        <div class="panel-heading"><span class="overline">SCAN</span><h2 id="review-title">Reading visible form controls</h2><p>Only visible field labels and attributes are inspected. Password, OTP, CAPTCHA, payment, hidden, and disabled controls are excluded.</p></div>
+        <div id="scan-summary" class="match-hint"></div>
+        <button id="back-button" class="text-button" type="button">Back</button>
       </section>
 
       <section class="panel hidden" id="match-panel" aria-labelledby="match-title">
-        <div class="panel-heading"><span class="overline">CURRENT WEBPAGE</span><h2 id="match-title">Review matching values</h2><p>These values come from your reviewed document. Click once to fill all matches; unmatched fields stay untouched for you to complete. The form is never submitted.</p></div>
+        <div class="panel-heading"><span class="overline">CURRENT WEBPAGE</span><h2 id="match-title">Review profile suggestions</h2><p>High-confidence matches can be filled with one action. Medium matches require selection; low-confidence and unsupported controls are never filled. Existing values stay unchanged unless you allow an overwrite.</p></div>
         <div id="match-list" class="match-list"></div>
-        <button id="fill-button" class="primary" type="button" disabled>No matching values</button>
+        <button id="fill-high-button" class="primary" type="button" disabled>Fill all high-confidence matches</button>
+        <button id="fill-button" class="secondary" type="button" disabled>Fill selected fields</button>
         <button id="undo-button" class="text-button hidden" type="button">Undo filled values</button>
         <button id="new-workflow-button" class="text-button" type="button">Start new document</button>
         <button id="rescan-button" class="text-button" type="button">Scan page again</button>

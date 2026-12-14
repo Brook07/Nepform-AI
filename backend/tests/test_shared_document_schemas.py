@@ -17,7 +17,7 @@ from app.services.gemini_extraction import DOCUMENT_MODELS, _candidate_field, _r
 @pytest.mark.parametrize("model", [CitizenshipDocumentFields, PassportDocumentFields, DrivingLicenseDocumentFields, NationalIdDocumentFields])
 def test_document_schema_includes_every_expected_field_with_missing_defaults(model):
     result = model()
-    assert set(result.model_fields) == set(model.model_fields)
+    assert set(type(result).model_fields) == set(model.model_fields)
     assert all(getattr(result, key).status == FieldStatus.MISSING for key in model.model_fields)
 
 
@@ -47,7 +47,7 @@ def test_ambiguous_dob_stays_unreadable_and_preserves_source_and_alternatives():
 
 
 def test_gemini_schema_contains_all_four_document_types_and_common_fields():
-    schema = _response_schema()
+    schema = _response_schema("citizenship")
     assert set(DOCUMENT_MODELS) == {"citizenship", "passport", "driving_license", "national_identity_card"}
     assert set(schema["properties"]["common_fields"]["properties"]) == set(CommonPersonalFields.model_fields)
     assert "document_number" in schema["properties"]["common_fields"]["required"]

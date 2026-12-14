@@ -7,7 +7,7 @@ const vm = require("node:vm");
 const source = fs.readFileSync(path.join(__dirname, "../content/fill.js"), "utf8");
 
 function makeElement({
-  tag = "INPUT", type = "text", value = "", visible = true, disabled = false,
+  tag = "INPUT", type = "text", value = "", checked = false, visible = true, disabled = false,
   name = "", id = "", label = "", placeholder = "", autocomplete = "", options = [], onEvent = null,
 } = {}) {
   const events = [];
@@ -16,6 +16,7 @@ function makeElement({
     tagName: tag,
     type,
     value,
+    checked,
     name,
     id,
     placeholder,
@@ -43,6 +44,9 @@ function metadataFor(element, index) {
     label: element.labels?.[0]?.innerText || "",
     placeholder: element.placeholder || "",
     autocomplete: element.getAttribute("autocomplete") || "",
+    aria_label: element.getAttribute("aria-label") || "",
+    context: "",
+    form_context: "",
   };
 }
 
@@ -54,6 +58,10 @@ function makeContext(initialElements, afterInput = null) {
     Object.defineProperty(prototype, "value", {
       set(value) { this.value = value; },
       get() { return this.value; },
+    });
+    Object.defineProperty(prototype, "checked", {
+      set(value) { this.checked = value; },
+      get() { return this.checked; },
     });
     return prototype;
   };
@@ -174,6 +182,23 @@ test("preserves existing values unless overwrite approval is set", async () => {
   assert.equal(element.value, "replace");
 });
 
+test("blocks low-confidence suggestions and requires explicit medium-confidence approval", async () => {
+  const element = makeElement({ id: "name", name: "name", label: "Name" });
+  const { context } = makeContext([element]);
+  const low = await context.__NEPFORM_AI_FILL([itemFor(element, "Low candidate", { confidence_band: "low" })]);
+  assert.equal(low.results[0].status, "skipped");
+  assert.match(low.results[0].message, /Low-confidence/);
+  assert.equal(element.value, "");
+
+  const mediumUnapproved = await context.__NEPFORM_AI_FILL([itemFor(element, "Medium candidate", { confidence_band: "medium" })]);
+  assert.equal(mediumUnapproved.results[0].status, "skipped");
+  const mediumApproved = await context.__NEPFORM_AI_FILL([itemFor(element, "Medium candidate", {
+    confidence_band: "medium", explicitUserApproval: true,
+  })]);
+  assert.equal(mediumApproved.results[0].status, "filled");
+  assert.equal(element.value, "Medium candidate");
+});
+
 test("re-finds a field replaced by a framework rerender and verifies its value", async () => {
   const before = makeElement({ id: "name", name: "name", label: "Name" });
   let after;
@@ -218,4 +243,26 @@ test("content message listener returns the structured fill result", async () => 
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(response.ok, true);
   assert.equal(response.result.results[0].status, "filled");
+});
+
+test("fills a radio group only when a profile value exactly matches an option and supports undo", async () => {
+  const female = makeElement({ type: "radio", name: "gender", id: "gender-f", label: "Female", value: "F" });
+  const male = makeElement({ type: "radio", name: "gender", id: "gender-m", label: "Male", value: "M" });
+  const group = {
+    field_id: "gender-group", control_type: "input", input_type: "radio", id: "gender-f",
+    name: "gender", label: "Gender", placeholder: "", autocomplete: "", aria_label: "",
+    context: "Personal details", form_context: "application", options: ["F", "Female", "M", "Male"],
+  };
+  const { context } = makeContext([female, male]);
+  context.__NEPFORM_AI_SCAN_FIELDS = () => ({ fields: [group] });
+  context.__NEPFORM_AI_FIELDS = new Map([["gender-group", [female, male]]]);
+  const result = await context.__NEPFORM_AI_FILL([{
+    ...group, fieldLabel: "Gender", source_field_key: "gender", value: "Male",
+  }]);
+  assert.equal(result.filled_count, 1);
+  assert.equal(male.checked, true);
+  assert.equal(female.checked, false);
+  const undone = await context.__NEPFORM_AI_UNDO(result.transaction_id);
+  assert.equal(undone.restored_count, 1);
+  assert.equal(male.checked, false);
 });

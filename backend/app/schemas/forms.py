@@ -15,6 +15,9 @@ class DetectedField(BaseModel):
     element_id: str = Field(default="", max_length=200, alias="id")
     placeholder: str = Field(default="", max_length=300)
     autocomplete: str = Field(default="", max_length=120)
+    aria_label: str = Field(default="", max_length=300)
+    context: str = Field(default="", max_length=300)
+    form_context: str = Field(default="", max_length=300)
     input_type: str = Field(default="", max_length=40)
     required: bool = False
     options: list[str] = Field(default_factory=list, max_length=50)
@@ -50,10 +53,16 @@ class FieldMatch(BaseModel):
     original_label: str
     suggested_profile_field: str | None = None
     suggested_value: str | None = None
+    control_type: Literal["input", "textarea", "select"] = "input"
+    input_type: str = ""
+    semantic_category: str | None = None
     method: Literal["dictionary", "semantic", "none"]
     confidence: float = Field(ge=0, le=1)
+    confidence_band: Literal["high", "medium", "low"] = "low"
     explanation: str
     compatibility: Literal["compatible", "incompatible", "unknown", "unmatched"]
+    supported: bool = False
+    has_profile_value: bool = False
     eligible_for_review: bool
 
 

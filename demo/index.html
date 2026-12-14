@@ -35,14 +35,50 @@
         <label for="full-name">Full Name <span lang="ne">पूरा नाम</span>
           <input id="full-name" name="full_name" type="text">
         </label>
-        <label for="date-of-birth">Date of Birth <span lang="ne">जन्म मिति</span>
-          <input id="date-of-birth" name="date_of_birth" type="text" inputmode="text">
+        <label for="first-name">First name
+          <input id="first-name" name="given_name" type="text" autocomplete="given-name">
+        </label>
+        <label for="last-name">Last name
+          <input id="last-name" name="surname" type="text" autocomplete="family-name">
+        </label>
+        <label for="date-of-birth-bs">Date of Birth (BS) <span lang="ne">जन्म मिति (वि.सं.)</span>
+          <input id="date-of-birth-bs" name="date_of_birth_bs" type="text" inputmode="text">
+        </label>
+        <label for="date-of-birth-ad">Date of Birth (AD)
+          <input id="date-of-birth-ad" name="date_of_birth_ad" type="date">
+        </label>
+        <fieldset>
+          <legend>Gender</legend>
+          <label><input name="gender" type="radio" value="Male"> Male</label>
+          <label><input name="gender" type="radio" value="Female"> Female</label>
+        </fieldset>
+        <label for="nationality">Nationality
+          <select id="nationality" name="nationality">
+            <option value="">Choose nationality</option>
+            <option value="Nepali">Nepali</option>
+            <option value="Other">Other</option>
+          </select>
         </label>
         <label for="citizenship-number">Citizenship Number <span lang="ne">नागरिकता नम्बर</span>
           <input id="citizenship-number" name="citizenship_number" type="text">
         </label>
+        <label for="passport-number">Passport Number
+          <input id="passport-number" name="passport_number" type="text">
+        </label>
+        <label for="license-number">Driving License Number
+          <input id="license-number" name="license_number" type="text">
+        </label>
+        <label for="phone-number">Phone number
+          <input id="phone-number" name="phone_number" type="tel" autocomplete="tel">
+        </label>
+        <label for="email-address">Email address
+          <input id="email-address" name="email" type="email" autocomplete="email">
+        </label>
         <label for="permanent-address">Permanent Address <span lang="ne">स्थायी ठेगाना</span>
           <textarea id="permanent-address" name="permanent_address"></textarea>
+        </label>
+        <label for="temporary-address">Temporary Address <span lang="ne">अस्थायी ठेगाना</span>
+          <textarea id="temporary-address" name="temporary_address"></textarea>
         </label>
         <button type="submit">Demo button (no submission)</button>
       </form>

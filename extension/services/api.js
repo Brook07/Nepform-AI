@@ -2,6 +2,27 @@ import { validateDocument } from "./document.js";
 
 const API_BASE_URL = "http://127.0.0.1:8000";
 
+export async function matchVerifiedProfile(inspection) {
+  const response = await fetch(`${API_BASE_URL}/forms/match`, {
+    method: "POST",
+    credentials: "omit",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      fields: inspection.fields || [],
+      skipped: inspection.skipped || [],
+    }),
+  });
+  let payload;
+  try { payload = await response.json(); }
+  catch { throw new Error("The local profile service returned an invalid response."); }
+  if (!response.ok) {
+    const detail = typeof payload.detail === "string" ? payload.detail : "Could not match this form to your verified profile.";
+    throw new Error(detail);
+  }
+  return payload;
+}
+
 export async function uploadDocument(file, onProgress = () => {}) {
   validateDocument(file);
   const body = new FormData();

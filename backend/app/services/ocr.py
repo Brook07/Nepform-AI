@@ -1,6 +1,7 @@
-"""PaddleOCR adapter for Nepali and English document text."""
+"""Local Nepali/English OCR adapter using the Tesseract executable."""
 
-from functools import lru_cache
+from collections import OrderedDict
+from typing import Any
 
 import numpy as np
 
@@ -8,84 +9,117 @@ from app.schemas.citizenship import OCRLine
 
 
 class OCRDependencyError(RuntimeError):
-    """Raised when the PaddleOCR inference dependencies are unavailable."""
+    """Raised when Tesseract or its requested language data is unavailable."""
 
 
 class OCRProcessingError(RuntimeError):
-    """Raised when PaddleOCR fails while processing an image."""
-
-
-@lru_cache(maxsize=1)
-def _get_ocr_engine():
-    try:
-        from paddleocr import PaddleOCR
-    except ImportError as exc:
-        raise OCRDependencyError(
-            "PaddleOCR or its inference engine is missing. Install backend/requirements.txt and backend/requirements-ocr.txt."
-        ) from exc
-
-    try:
-        return PaddleOCR(
-            lang="ne",
-            use_doc_orientation_classify=False,
-            use_doc_unwarping=False,
-            use_textline_orientation=False,
-        )
-    except Exception as exc:
-        raise OCRDependencyError(
-            "PaddleOCR could not initialize. Check the PaddlePaddle inference installation."
-        ) from exc
+    """Raised when Tesseract cannot process a decoded image."""
 
 
 def extract_text(image: np.ndarray) -> list[str]:
-    """Recognize text lines while retaining PaddleOCR reading order."""
+    """Return recognized lines in Tesseract reading order."""
     return [line.text for line in extract_ocr_lines(image)]
 
 
 def extract_ocr_lines(image: np.ndarray) -> list[OCRLine]:
-    """Return OCR lines in Paddle's reading order, preserving scores and boxes.
+    """Recognize Nepali and English, aggregating Tesseract word data into lines.
 
-    Low-confidence text is retained and marked for review; coordinates refer to
-    the supplied image, which should remain available to the caller unchanged.
+    Confidence values are normalized from Tesseract's 0–100 scale to 0–1.
+    Bounding boxes are the union of each line's word boxes.
     """
     if not isinstance(image, np.ndarray) or image.ndim not in {2, 3} or image.size == 0:
         raise ValueError("OCR input must be a non-empty decoded image array")
+
     try:
-        results = _get_ocr_engine().predict(image)
-    except OCRDependencyError:
-        raise
+        import pytesseract
+        from pytesseract import Output
+    except ImportError as exc:
+        raise OCRDependencyError(
+            "pytesseract is missing. Activate the backend environment and install backend/requirements-ocr.txt."
+        ) from exc
+
+    try:
+        languages = set(pytesseract.get_languages(config=""))
+    except pytesseract.TesseractNotFoundError as exc:
+        raise OCRDependencyError(
+            "Tesseract executable was not found. Install the system package `tesseract` and restart the backend."
+        ) from exc
     except Exception as exc:
-        raise OCRProcessingError("PaddleOCR failed while recognizing the document image") from exc
-    lines: list[OCRLine] = []
-    for result in results:
-        payload = result.get("res", result) if isinstance(result, dict) else result
-        texts = payload.get("rec_texts", []) if isinstance(payload, dict) else []
-        scores = payload.get("rec_scores", []) if isinstance(payload, dict) else []
-        boxes = payload.get("rec_polys", payload.get("dt_polys", payload.get("rec_boxes", []))) if isinstance(payload, dict) else []
-        for index, text in enumerate(texts):
-            if not isinstance(text, str) or not text.strip():
-                continue
-            confidence = None
-            if index < len(scores):
-                numeric_score = float(scores[index])
-                if np.isfinite(numeric_score) and 0 <= numeric_score <= 1:
-                    confidence = numeric_score
-            bounding_box = _normalize_box(boxes[index]) if index < len(boxes) else None
-            lines.append(OCRLine(text=text.strip(), confidence=confidence, bounding_box=bounding_box))
-    return lines
+        raise OCRDependencyError(
+            "Could not inspect Tesseract language data. Install Tesseract and its nep and eng language packages."
+        ) from exc
 
+    missing_languages = {"nep", "eng"} - languages
+    if missing_languages:
+        missing = ", ".join(sorted(missing_languages))
+        raise OCRDependencyError(
+            f"Tesseract language data missing: {missing}. Install the nep and eng Tesseract language data packages."
+        )
 
-def _normalize_box(box: object) -> list[tuple[float, float]] | None:
-    """Normalize Paddle polygon or rectangle output to corner coordinates."""
     try:
-        points = np.asarray(box, dtype=float)
-        if points.shape == (4,):
-            x1, y1, x2, y2 = points.tolist()
-            points = np.asarray([[x1, y1], [x2, y1], [x2, y2], [x1, y2]], dtype=float)
-        if points.ndim != 2 or points.shape[1] != 2 or len(points) < 3:
-            return None
-        if not np.isfinite(points).all():
-            return None
-        return [(float(x), float(y)) for x, y in points]
-    except (TypeError, ValueError):
-        return None
+        data = pytesseract.image_to_data(
+            image,
+            lang="nep+eng",
+            config="--psm 6",
+            output_type=Output.DICT,
+        )
+    except pytesseract.TesseractNotFoundError as exc:
+        raise OCRDependencyError(
+            "Tesseract executable was not found. Install the system package `tesseract` and restart the backend."
+        ) from exc
+    except pytesseract.TesseractError as exc:
+        detail = str(exc).casefold()
+        if "traineddata" in detail or "language" in detail or "data file" in detail:
+            raise OCRDependencyError(
+                "Tesseract could not load nep+eng language data. Install both language packages and check TESSDATA_PREFIX."
+            ) from exc
+        raise OCRProcessingError("Tesseract failed while recognizing the image.") from exc
+    except Exception as exc:
+        raise OCRProcessingError("Tesseract failed while recognizing the image.") from exc
+
+    groups: OrderedDict[tuple[str, ...], dict[str, Any]] = OrderedDict()
+    required = ("text", "conf", "left", "top", "width", "height", "page_num", "block_num", "par_num", "line_num")
+    if any(key not in data for key in required):
+        raise OCRProcessingError("Tesseract returned incomplete word-level data.")
+
+    for index, raw_word in enumerate(data["text"]):
+        word = str(raw_word).strip()
+        if not word:
+            continue
+        try:
+            confidence_percent = float(data["conf"][index])
+            left = int(data["left"][index])
+            top = int(data["top"][index])
+            width = int(data["width"][index])
+            height = int(data["height"][index])
+            line_key = tuple(str(data[key][index]) for key in ("page_num", "block_num", "par_num", "line_num"))
+        except (IndexError, TypeError, ValueError) as exc:
+            raise OCRProcessingError("Tesseract returned invalid word metadata.") from exc
+        if width < 0 or height < 0:
+            continue
+
+        group = groups.setdefault(line_key, {"words": [], "confidences": [], "boxes": []})
+        group["words"].append(word)
+        if 0 <= confidence_percent <= 100:
+            group["confidences"].append(confidence_percent / 100.0)
+        group["boxes"].append((left, top, left + width, top + height))
+
+    lines: list[OCRLine] = []
+    for group in groups.values():
+        boxes = group["boxes"]
+        confidence_values = group["confidences"]
+        bounding_box = None
+        if boxes:
+            left = min(box[0] for box in boxes)
+            top = min(box[1] for box in boxes)
+            right = max(box[2] for box in boxes)
+            bottom = max(box[3] for box in boxes)
+            bounding_box = [(float(left), float(top)), (float(right), float(top)),
+                            (float(right), float(bottom)), (float(left), float(bottom))]
+        confidence = sum(confidence_values) / len(confidence_values) if confidence_values else None
+        lines.append(OCRLine(
+            text=" ".join(group["words"]),
+            confidence=confidence,
+            bounding_box=bounding_box,
+        ))
+    return lines

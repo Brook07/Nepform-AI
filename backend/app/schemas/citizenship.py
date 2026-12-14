@@ -30,7 +30,7 @@ class OCRLine(BaseModel):
 class FieldProvenance(BaseModel):
     document_id: UUID
     line_indices: list[int] = Field(default_factory=list)
-    method: Literal["ocr", "gemini", "user_review"] = "ocr"
+    method: Literal["ocr", "gemini", "gemma", "deepseek", "user_review"] = "ocr"
 
 
 class ExtractedField(BaseModel):
@@ -45,6 +45,7 @@ class ExtractedField(BaseModel):
     source: FieldProvenance | None = None
     alternatives: list[str] = Field(default_factory=list)
     user_verified: bool = False
+    user_corrected: bool = False
 
     @model_validator(mode="after")
     def validate_value_state(self) -> "ExtractedField":
@@ -195,3 +196,8 @@ class CitizenshipExtraction(BaseModel):
     common_fields: CommonPersonalFields = Field(default_factory=CommonPersonalFields)
     document_fields: dict[str, ExtractedField | ExtractedDateField] = Field(default_factory=dict)
     warnings: list[str] = Field(default_factory=list)
+    extracted_data: dict[str, object] = Field(default_factory=dict)
+    field_confidence: dict[str, float | None] = Field(default_factory=dict)
+    review_required: bool = False
+    review_reasons: list[str] = Field(default_factory=list)
+    approved_at: str | None = None

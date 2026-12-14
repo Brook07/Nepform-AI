@@ -4,6 +4,6 @@ httpx
 pytest
 python-multipart
 python-dotenv
+openai
 numpy
 opencv-contrib-python==4.10.0.84
-paddleocr==3.2.0

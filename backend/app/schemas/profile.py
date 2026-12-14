@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.citizenship import CitizenshipFields, ExtractedField, FieldStatus
+from app.schemas.citizenship import CitizenshipFields, ExtractedDateField, ExtractedField, FieldStatus
 
 
 class FieldReviewRequest(BaseModel):
@@ -25,6 +25,22 @@ class ProfileConfirmRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     document_ids: list[UUID] = Field(min_length=1, max_length=20)
+    replace_existing: list[str] = Field(default_factory=list, max_length=100)
+
+
+class DocumentApprovalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    replace_existing: list[str] = Field(default_factory=list, max_length=100)
+
+
+class ProfileFieldUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    document_id: UUID
+    source_field_key: str = Field(min_length=1, max_length=200)
+    normalized_value: str = Field(min_length=1, max_length=2000)
+    replace_existing: bool = False
 
 
 class ProfileField(BaseModel):
@@ -35,7 +51,7 @@ class ProfileField(BaseModel):
 class ProfileResponse(BaseModel):
     confirmed: bool
     confirmed_at: str | None = None
-    fields: dict[str, ExtractedField] = Field(default_factory=dict)
+    fields: dict[str, ExtractedDateField | ExtractedField] = Field(default_factory=dict)
 
 
 def is_canonical_field(field_key: str) -> bool:

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "NepForm AI",
-  "version": "0.2.6",
-  "description": "Review document information and approve form filling on the page you're viewing.",
+  "version": "0.3.0",
+  "description": "Match verified profile information to webpage forms with your approval.",
   "action": {
     "default_title": "Open NepForm AI sidebar"
   },

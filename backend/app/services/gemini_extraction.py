@@ -57,22 +57,41 @@ DOCUMENT_TEXT_CUES = {
         "नाम", "जन्म मिति", "नागरिकता नम्बर", "स्थायी ठेगाना", "temporary address",
     ),
     "citizenship": ("citizenship certificate", "citizenship no", "नागरिकता प्रमाणपत्र", "नागरिकता नम्बर"),
-    "passport": ("passport", "पासपोर्ट", "travel document"),
-    "driving_license": ("driving licence", "driving license", "चालक अनुमतिपत्र", "सवारी चालक"),
+    "passport": ("passport", "passport no", "पासपोर्ट", "travel document"),
+    "driving_license": ("driving licence", "driving license", "license no", "licence no", "चालक अनुमतिपत्र", "सवारी चालक"),
 }
+
+
+def _gemini_api_key() -> str:
+    """Use the requested key first, with existing keys as fallbacks."""
+    return (
+        os.environ.get("GEMINI_API_KEY_1", "").strip()
+        or os.environ.get("GEMINI_API_KEY_2", "").strip()
+        or os.environ.get("GEMINI_API_KEY", "").strip()
+    )
+
+
+def _configured_extraction_provider() -> str:
+    """Default to Gemini; DeepSeek must be selected explicitly."""
+    return os.environ.get("EXTRACTION_PROVIDER", "").strip().lower() or "gemini"
 
 
 def classify_document_from_text(text: str) -> str | None:
     """Classify from multiple identifying OCR terms, never image dimensions."""
     folded = " ".join(text.casefold().split())
-    scores = {kind: sum(cue.casefold() in folded for cue in cues) for kind, cues in DOCUMENT_TEXT_CUES.items()}
+    # Generic personal-data labels such as name, DOB, and citizenship number
+    # also appear on NID printouts; they must not outweigh a certificate cue.
+    nid_identifiers = DOCUMENT_TEXT_CUES["national_identity_card"][:7]
+    if any(cue.casefold() in folded for cue in nid_identifiers):
+        return "national_identity_card"
+
+    specific_cues = {
+        kind: cues for kind, cues in DOCUMENT_TEXT_CUES.items()
+        if kind != "national_identity_card"
+    }
+    scores = {kind: sum(cue.casefold() in folded for cue in cues) for kind, cues in specific_cues.items()}
     best = max(scores, key=scores.get)
-    nid_specific = DOCUMENT_TEXT_CUES["national_identity_card"][:7]
-    has_nid_identifier = any(cue.casefold() in folded for cue in nid_specific)
-    if best == "national_identity_card" and not has_nid_identifier:
-        return None
-    threshold = 2
-    return best if scores[best] >= threshold else None
+    return best if scores[best] >= 2 else None
 
 
 class GeminiExtractionError(RuntimeError):
@@ -95,6 +114,7 @@ def _response_schema(document_type: str | None = None) -> dict[str, Any]:
             "calendar": {"type": "STRING", "enum": ["BS", "AD", "unknown"]},
             "normalized_date": {"type": "STRING"},
             "confidence": {"type": "NUMBER"},
+            "source_line_indices": {"type": "ARRAY", "items": {"type": "INTEGER"}},
         },
         "required": ["original_text", "status", "alternatives"],
     }
@@ -146,7 +166,7 @@ Keep alternatives only for genuinely ambiguous visible readings. Include every f
 
 
 def _candidate_field(
-    value: Any, document_id: Any, line_indices: dict[str, list[int]]
+    value: Any, document_id: Any, line_indices: dict[str, list[int]], method: str = "gemini"
 ) -> ExtractedField:
     item = value if isinstance(value, dict) else {}
     original = item.get("original_text")
@@ -156,7 +176,7 @@ def _candidate_field(
     except ValueError:
         status = FieldStatus.UNREADABLE if original else FieldStatus.MISSING
 
-    if original:
+    if original and status != FieldStatus.UNREADABLE:
         status = FieldStatus.FOUND
         normalized = normalize_candidate(original)
     else:
@@ -172,12 +192,19 @@ def _candidate_field(
         if isinstance(entry, str) and entry.strip()
     ][:3]
     matching_indices = []
+    supplied_indices = item.get("source_line_indices")
+    if isinstance(supplied_indices, list):
+        matching_indices = sorted({
+            index for index in supplied_indices
+            if isinstance(index, int) and 0 <= index < max((max(v) for v in line_indices.values() if v), default=-1) + 1
+        })
     if original:
         normalized_original = normalize_candidate(original)
-        matching_indices = [
-            index for line, indices in line_indices.items() if normalized_original in line
-            for index in indices
-        ]
+        if not matching_indices:
+            matching_indices = [
+                index for line, indices in line_indices.items() if normalized_original in line
+                for index in indices
+            ]
 
     return ExtractedField(
         status=status,
@@ -188,7 +215,7 @@ def _candidate_field(
         source=FieldProvenance(
             document_id=document_id,
             line_indices=matching_indices,
-            method="gemini",
+            method=method,
         ),
     )
 
@@ -196,11 +223,14 @@ def _candidate_field(
 async def extract_with_gemini(image_bytes: bytes, mime_type: str) -> CitizenshipExtraction:
     """Extract one of the supported Nepali documents into shared and legacy fields."""
     deepseek_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
-    if deepseek_key:
+    configured_provider = _configured_extraction_provider()
+    if configured_provider == "deepseek":
+        if not deepseek_key:
+            raise GeminiExtractionError("DeepSeek is selected but DEEPSEEK_API_KEY is not configured.")
         return await extract_with_deepseek(image_bytes, mime_type, deepseek_key)
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    api_key = _gemini_api_key()
     if not api_key:
-        raise GeminiExtractionError("Gemini is not configured. Set GEMINI_API_KEY in the project .env file.")
+        raise GeminiExtractionError("Gemini is not configured. Set GEMINI_API_KEY_1 in the project .env file.")
 
     model = os.environ.get("GEMINI_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
     endpoint = GEMINI_API_URL.format(model=model)
@@ -228,7 +258,7 @@ async def extract_with_gemini(image_bytes: bytes, mime_type: str) -> Citizenship
         except httpx.HTTPError as exc:
             raise GeminiExtractionError("Could not connect to Gemini. Check the backend's internet connection.") from exc
         if response.status_code in {401, 403}:
-            raise GeminiExtractionError("Gemini rejected the API key. Check GEMINI_API_KEY in the project .env file.")
+            raise GeminiExtractionError("Gemini rejected the API key. Check GEMINI_API_KEY_1 in the project .env file.")
         if response.status_code == 429:
             raise GeminiExtractionError("Gemini rate limit or quota reached. Check your Google AI Studio quota.")
         if response.status_code >= 500:
@@ -389,7 +419,7 @@ async def extract_with_deepseek(
         if not lines:
             raise GeminiExtractionError("Local OCR found no readable text. Try a sharper, well-lit image.")
     except OCRDependencyError as exc:
-        raise GeminiExtractionError("DeepSeek mode requires local OCR. Install backend/requirements-ocr.txt.") from exc
+        raise GeminiExtractionError(str(exc)) from exc
     except ValueError as exc:
         raise GeminiExtractionError(str(exc)) from exc
 

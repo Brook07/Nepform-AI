@@ -1,36 +1,36 @@
 # NepForm AI
 
-NepForm AI is a research prototype for turning a citizenship specimen image into user-reviewed candidate information and filling selected webpage fields after explicit approval. The Firefox/Chrome extension sends an image to the local FastAPI backend, which forwards it to Google Gemini for structured visual extraction. A separate local research endpoint combines OpenCV, pretrained PaddleOCR, deterministic extraction, a local SQLite profile, and bilingual form-label matching. It does not train a custom model or submit forms.
+NepForm AI is a research prototype for turning identity-document images into user-reviewed candidate information and filling selected webpage fields after explicit approval. The OCR playground uses the local LM Studio OpenAI-compatible server with a configurable vision model for Nepali and English text transcription after per-upload consent. The separate document workflow uses local Tesseract OCR and its configured extraction provider; the Firefox extension requests suggestions based on verified profile values. The backend also provides OpenCV preprocessing, deterministic extraction, a local SQLite profile, and bilingual form-label matching. It does not train a custom model or submit forms.
 
-> **Prototype and privacy note:** Gemini receives the selected image for extraction after the user checks the consent box. The key stays in the local backend. The Gemini extension endpoint does not store the image or extraction on the server; reviewed candidates remain in browser session storage for up to 15 minutes. The separate PaddleOCR/profile backend is single-user, unauthenticated, and stores unencrypted profile data in SQLite. Use synthetic, specimen, redacted, or explicitly consented documents only.
+> **Prototype and privacy note:** The OCR playground resizes the selected image and sends it to the local LM Studio server after consent; the playground does not save uploads or send them to a cloud OCR service. Configure `LOCAL_LLM_BASE_URL` and `LOCAL_LLM_MODEL` in `.env`. The separate `/documents/extract` and review workflows still use the provider selected by `EXTRACTION_PROVIDER`; review that setting before processing sensitive documents. The backend is single-user, unauthenticated, and stores unencrypted data. The extension does not persist profile values in browser storage. Use synthetic, specimen, redacted, or explicitly consented documents only.
 
 ## What is implemented
 
-- **Citizenship OCR:** `POST /documents/upload` accepts JPEG/PNG, checks MIME type and file signature, caps uploads at 10 MB and decoded images at 40 megapixels, preprocesses with OpenCV, and runs PaddleOCR with `lang="ne"`.
+- **Citizenship OCR:** `POST /documents/upload` accepts JPEG/PNG, checks MIME type and file signature, caps uploads at 10 MB and decoded images at 40 megapixels, preprocesses with OpenCV, and runs Tesseract with `lang="nep+eng"`.
+- **OCR Playground:** `GET /ocr-playground/` serves a standalone browser tool; `POST /ocr/extract` validates the image, resizes it to at most 1280px on the longest side, JPEG-encodes it at quality 85, and sends it to the configured vision model through the local LM Studio OpenAI-compatible API after explicit consent. It returns Unicode text lines without persisting the upload.
 - **Structured candidates:** Rule-based Nepali/English label parsing extracts tested citizenship fields. Original OCR text, normalized values, OCR confidence when available, field status, and source-line provenance remain separate. Nepali digits are normalized; BS and AD dates are not converted.
-- **Review and local profile:** The review page lets users inspect/edit candidates, confirm fields individually, save confirmed fields to SQLite, and delete profile/document data. Image bytes are not retained.
-- **Gemini extraction:** `POST /documents/extract` validates JPEG/PNG uploads and sends the image in memory to Gemini's multimodal `generateContent` API. The extraction schema covers citizenship certificates and National Identity Cards, with an `other` classification for unsupported images. Gemini returns schema-constrained candidate fields; original visible values are preserved and normalized locally. Confidence is left unset because the model score is not calibrated. Results require user review.
-- **Extension:** The MV3 popup supports document selection, an explicit Google processing consent checkbox, editable extraction review, on-demand visible field inspection, deterministic suggestions, and one-click filling of all matched document values. Unmatched fields stay untouched. Hidden, disabled, sensitive, and unsupported controls are skipped. Non-empty webpage fields require explicit overwrite approval. The extension never submits forms.
+- **Document review and local profile:** The review page displays the retained source image, raw OCR lines, common fields, and document-specific candidates. Users edit and verify fields individually; approval saves only verified values. Conflicting profile values require explicit replacement confirmation. Document images and data are deleted with the document.
+- **Structured AI extraction:** `POST /documents/extract` uses `EXTRACTION_PROVIDER` (`gemma`, `gemini`, or `deepseek`). Gemma mode runs Tesseract locally and sends OCR text, confidence, low-confidence flags, and optional bounding boxes to Google's Gemini API for schema-constrained citizenship, passport, driving-license, or NID extraction. Raw OCR lines are preserved. Extraction confidence is distinct from OCR confidence, and low-confidence or unreadable source text requires review. Gemini and DeepSeek paths remain available.
+- **Extension:** The Firefox MV3 popup scans the active page on request, sends visible control metadata to the local `/forms/match` API, and displays suggestions from individually verified profile fields only. Dictionary rules run first; an optional local semantic model handles unfamiliar labels. High-confidence fields can be filled together; medium matches require selection; low-confidence and incompatible controls are blocked. Existing values require explicit overwrite approval. The extension never submits forms and supports undo.
 - **Research evaluation:** Synthetic OCR, extraction, and bilingual field-matching evaluation scripts and aggregate-only result files are in `backend/research/`. See the [dataset card](backend/research/DATASET_CARD.md).
+- **Phase 6 audit:** Integration coverage, verified synthetic metrics, manual browser test status, and security/deployment limitations are recorded in the [Phase 6 audit](docs/phase6-integration-security-evaluation.md).
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  U[User] -->|document and review| E[MV3 extension popup]
-  E -->|consented image over localhost| A[Local FastAPI backend]
-  A -->|GEMINI_API_KEY stays server-side| G[Google Gemini]
-  U -->|review candidate values| E
+  U[User] -->|document and review| A[Local FastAPI review UI]
+  A -->|Gemma OCR text or selected image| G[Configured extraction provider]
+  U -->|verified profile values| A
   W[Current webpage] -->|user clicks scan| E
   E -->|visible form metadata| C[Extension service worker and content script]
-  C --> Q[Conservative local field matching]
-  Q -->|suggestions| E
+  C -->|metadata only| A
+  A -->|verified profile suggestions| E
   U -->|explicit approval| E
   E -->|fill approved controls; no submit| W
-  L[Existing local OCR backend and OCR research]
 ```
 
-The extension targets `http://127.0.0.1:8000/documents/extract`. The local backend sends image bytes to Google Gemini only after the user consents in the popup. The key is loaded from the repository-root `.env` file and is never sent to the browser. The Gemini route does not persist uploaded images or returned candidate values.
+The extension uses `http://127.0.0.1:8000/forms/match`. The extraction key stays server-side. `/documents/extract` remains non-persistent; the review UI uses `/documents/review` to retain the image locally until deletion.
 
 ## Technology
 
@@ -38,27 +38,31 @@ The extension targets `http://127.0.0.1:8000/documents/extract`. The local backe
 | --------------------- | ------------------------------------------------------------------------------------ |
 | API                   | Python 3.12 recommended, FastAPI, Pydantic                                           |
 | Image pipeline        | OpenCV 4.10, NumPy                                                                   |
-| OCR                   | PaddleOCR 3.2, PaddlePaddle 3.2 CPU                                                  |
-| Structured extraction | Python rules, regex, Nepali digit normalization                                      |
+| OCR                   | Tesseract 5 with `nep+eng`, `pytesseract`, OpenCV                                   |
+| Structured extraction | Tesseract-grounded Gemma JSON output; deterministic parser remains available         |
 | Persistence           | SQLite, one local profile, user-controlled deletion                                  |
 | Semantic matching     | Sentence Transformers `paraphrase-multilingual-MiniLM-L12-v2`, lazy-loaded locally |
-| Browser extension     | JavaScript modules, HTML, CSS, Chrome Manifest V3                                    |
+| Browser extension     | JavaScript modules, HTML, CSS, Firefox/Chrome Manifest V3                             |
 | Automated tests       | Pytest and Node's built-in test runner                                               |
 
-No LLM integration, custom model training, user authentication, multiple document types, semantic field extraction, or automatic form submission is implemented.
+No custom model training, user authentication, or automatic form submission is implemented. AI extraction supports the document schemas listed above, but has not been benchmarked against a representative real-document dataset.
 
 ## Setup
 
-Python 3.12 is recommended for the pinned PaddlePaddle CPU runtime. From the repository root:
+Install the system Tesseract executable and both trained data packs on EndeavourOS/Arch Linux, then create the Python environment. From the repository root:
 
 ```bash
+sudo pacman -S --needed tesseract tesseract-data-eng tesseract-data-nep
 cd backend
-python3.12 -m venv .venv
+python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt -r requirements-ocr.txt
+tesseract --list-langs
 ```
 
-Set the Gemini key in the repository-root `.env` file as `GEMINI_API_KEY=your_key`. Keep this file private; it is ignored by Git. The default model is `gemini-3.6-flash`; set `GEMINI_MODEL` in `.env` to choose another model available to your key.
+The language list must include `eng` and `nep`. The Python dependency is a wrapper; the system executable and language data are installed separately.
+
+Copy `.env.example` to `.env` in the repository root. The OCR playground defaults to `LOCAL_LLM_BASE_URL=http://localhost:1234/v1` and `LOCAL_LLM_MODEL=qwen2.5-vl-3b-instruct`. Install the Python client with `pip install -r backend/requirements.txt`, open LM Studio, load the vision model, and start its Local Server on port 1234. The OCR playground itself uses no real API key; the OpenAI SDK receives the dummy key `lm-studio`. Keep `.env` private; it is ignored by Git. The separate document extraction flows retain their own `EXTRACTION_PROVIDER` settings.
 
 Install CPU-only PyTorch and the optional multilingual similarity dependency for semantic fallback. Exact dictionary matches work without this optional dependency; uncertain labels return HTTP 503 if the model cannot be loaded.
 
@@ -67,7 +71,9 @@ python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
 python -m pip install -r requirements-semantic.txt
 ```
 
-PaddleOCR and Sentence Transformers download pretrained weights on first use. To keep caches in a temporary location during local development, set `PADDLE_PDX_CACHE_HOME` and `HF_HOME` as shown in the evaluation commands below. The configured Sentence Transformers model is pretrained and is not fine-tuned for NepForm AI.
+Matching thresholds are configurable with `NEPFORM_MATCH_LOW_THRESHOLD`, `NEPFORM_MATCH_MEDIUM_THRESHOLD`, `NEPFORM_MATCH_HIGH_THRESHOLD`, and `NEPFORM_MATCH_AMBIGUITY_MARGIN` in `.env` (each must be between 0 and 1).
+
+Tesseract runs locally and does not download model weights at runtime. The configured Sentence Transformers model for optional form-label matching is pretrained and is not fine-tuned for NepForm AI.
 
 ## Run the application
 
@@ -81,20 +87,43 @@ The API listens on `http://127.0.0.1:8000` by default. Open:
 
 - Health check: [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health)
 - Citizenship upload/review: [http://127.0.0.1:8000/review/](http://127.0.0.1:8000/review/)
+- OCR testing playground: [http://127.0.0.1:8000/ocr-playground/](http://127.0.0.1:8000/ocr-playground/)
 - API documentation: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
 
-OCR/profile storage uses `backend/data/nepform.sqlite3` by default. Set `NEPFORM_DB_PATH` to use another local database. The API does not store uploaded image bytes. Extracted OCR lines and candidates persist until the user deletes their document or profile.
+### OCR-only playground
 
-### Upload a specimen
+Open [http://127.0.0.1:8000/ocr-playground/](http://127.0.0.1:8000/ocr-playground/). Drop or choose a JPG/JPEG/PNG image and preview it. Read the disclosure, check the consent box, and select **Extract Text**. The page calls `POST /ocr/extract`; the backend validates the image (10 MiB and 40 megapixels maximum), scales it to at most 1280px on its longest side, encodes it as JPEG quality 85, and sends the base64 data URL to the selected local LM Studio vision model. The playground does not save uploads or send image content to a cloud provider.
+
+To call it from a terminal, use an image you are permitted to send to the provider and replace the path:
+
+```bash
+curl -X POST http://127.0.0.1:8000/ocr/extract \
+  -F 'consent=true' \
+  -F 'file=@/path/to/consented-image.png;type=image/png'
+```
+
+Review/profile storage uses `backend/data/nepform.sqlite3` by default. Set `NEPFORM_DB_PATH` to use another local database. `/documents/review` stores the uploaded image, OCR lines, and extraction in SQLite until the user deletes the document. Existing databases are upgraded additively at startup to add source-image and approval metadata columns.
+
+### Upload a specimen for OCR review
 
 From another terminal, provide a synthetic or otherwise permitted image:
 
 ```bash
-curl -X POST http://127.0.0.1:8000/documents/upload \
+curl -X POST http://127.0.0.1:8000/documents/review \
+  -F "consent=true" \
   -F "file=@backend/research/fixtures/synthetic_citizenship.png;type=image/png"
 ```
 
-The response has `document_id`, `document_type`, `raw_ocr_text` (text and available confidence), and a `fields` object. It does **not** return an `extracted_text` property. Review all candidates against the source image before confirming them.
+The response has `document_id`, `document_type`, unchanged `raw_ocr_text`, and structured common/document fields. Review all candidates against the source image before confirming them. The route follows `EXTRACTION_PROVIDER`; the review page displays the selected provider's data-sharing disclosure and requires consent. Gemma and DeepSeek use local Tesseract OCR and send text to their configured hosted model; Gemini sends the image to Google. Tesseract and `nep`/`eng` language data must be installed for local OCR providers.
+
+### Structured extraction API
+
+With `EXTRACTION_PROVIDER=gemma`, the same `POST /documents/extract` route runs local OCR, then returns a backward-compatible response containing `document_type`, unchanged `raw_ocr_text`, `extracted_data`, `field_confidence`, `review_required`, and `review_reasons`. Existing `fields`, `common_fields`, and `document_fields` are retained. The route does not persist the result.
+
+```bash
+curl -X POST http://127.0.0.1:8000/documents/extract \\
+  -F "file=@/path/to/consented-document.png;type=image/png"
+```
 
 ### Load the browser extension and demo
 
@@ -108,23 +137,31 @@ Then:
 
 1. Open `chrome://extensions` in Chromium and enable Developer mode.
 2. Choose **Load unpacked** and select the repository's `extension/` directory.
-3. Visit [http://127.0.0.1:8080/demo/](http://127.0.0.1:8080/demo/) and open the NepForm AI popup.
-4. Select a JPEG/PNG image, check the Google Gemini consent box, and choose **Upload and extract**. Review the returned candidates before continuing. Keep the backend running while using the extension.
+3. Visit [http://127.0.0.1:8080/demo/](http://127.0.0.1:8080/demo/) and open the NepForm AI Firefox sidebar from the toolbar.
+4. In the sidebar, choose **Upload & review a document**, read the provider disclosure, consent, upload a permitted image, verify the extracted fields, and approve them to the profile. Use **Back to form filling** when done.
+5. Choose **Scan this page for form fields**, review the profile suggestions and confidence, then fill high-confidence matches or select medium-confidence suggestions. The page is never submitted automatically. The sidebar width can be adjusted by dragging its divider.
 
-The extension requests `activeTab`, `scripting`, and `storage` for user-triggered page access and temporary reviewed-field state. Its only host permission is the local backend at `127.0.0.1:8000`. Chrome loads the `extension/` folder directly. For Firefox, run `node extension/scripts/build-firefox.mjs`, then load `build/nepform-firefox/manifest.json` through `about:debugging#/runtime/this-firefox`; clicking the NepForm AI toolbar button opens the persistent sidebar. The sidebar keeps a minimum-height layout as workflow steps change so it does not collapse after upload. Page inspection happens only after the user clicks the scan button. No browser-driven integration test against live sites has been run.
+The extension requests `activeTab`, `scripting`, and `storage` for user-triggered inspection and the scanned-tab ID. It does not store extracted identity or profile values in browser storage; profile matching requests only the values needed for detected fields. Its only host permission is the local backend at `127.0.0.1:8000`. Chrome loads the `extension/` folder directly. For Firefox, run `node extension/scripts/build-firefox.mjs`, then load `build/nepform-firefox/manifest.json` through `about:debugging#/runtime/this-firefox`; clicking the toolbar button opens the persistent, user-resizable sidebar. Document upload, review, and approval are available in that sidebar. Page inspection happens only after the user clicks scan. No browser-driven integration test against live sites has been run.
 
 ## API
 
 | Method and route                                      | Purpose                                                                                                             |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `POST /documents/extract`                            | Validate JPEG/PNG, send the image to Gemini for structured candidate extraction, and return without server-side persistence |
+| `POST /documents/extract`                            | Validate JPEG/PNG and run the configured extraction provider; Gemma uses local OCR followed by structured extraction |
+| `POST /documents/review`                             | Run the selected extraction provider and persist candidate fields and source image after consent                   |
+| `GET /documents/config`                              | Return the selected provider and its non-secret data-sharing disclosure                                             |
+| `POST /ocr/extract`                                  | Consent-gated Nepali/English OCR via local LM Studio; returns text lines without storing the upload                  |
+| `GET /ocr-playground/`                              | Standalone HTML/CSS/JS OCR testing page                                                                             |
 | `GET /health`                                       | Backend health                                                                                                      |
 | `POST /documents/upload`                            | Validate image, preprocess, OCR, extract candidates, and persist OCR result                                         |
 | `GET /documents`                                    | List local document metadata                                                                                        |
 | `GET /documents/{document_id}`                      | Read an extraction result                                                                                           |
+| `GET /documents/{document_id}/image`                | Retrieve the retained source image without caching                                                                  |
 | `PATCH /documents/{document_id}/fields/{field_key}` | Edit and/or confirm a candidate field                                                                               |
+| `POST /documents/{document_id}/approve`             | Mark document reviewed and save only individually verified fields; conflicts require explicit replacement          |
 | `DELETE /documents/{document_id}`                   | Delete source document result and linked profile values                                                             |
 | `GET /profile`                                      | Read the single local confirmed profile                                                                             |
+| `PATCH /profile/fields/{field_key}`                 | Edit a verified profile field while retaining source document provenance                                            |
 | `POST /profile/confirm`                             | Store confirmed fields from selected documents                                                                      |
 | `DELETE /profile`                                   | Delete the local profile; source documents remain until separately deleted                                          |
 | `POST /forms/analyze`                               | Validate/echo allowed form metadata and skipped counts; stores nothing                                              |
@@ -136,7 +173,9 @@ There is no separate fill API: the extension content script fills only the value
 
 All evaluation fixtures are synthetic. OCR images are two source specimens and twelve generated quality variants; variants of the same source are correlated and are not independent documents. Evaluation scripts and results are in `backend/research/`.
 
-### PaddleOCR
+### Historical PaddleOCR baseline
+
+The following archived PaddleOCR results were recorded before the switch to Tesseract and do not describe the current OCR engine. The old PaddleOCR evaluation scripts require restoring their former Paddle dependencies in a separate environment; current OCR uses Tesseract.
 
 Actual CPU inference used PaddlePaddle 3.2.0, PaddleOCR 3.2.0, OpenCV 4.10.0, `PP-OCRv3_mobile_det`, and `devanagari_PP-OCRv3_mobile_rec`, with the upload preprocessing pipeline.
 
@@ -151,15 +190,11 @@ Actual CPU inference used PaddlePaddle 3.2.0, PaddleOCR 3.2.0, OpenCV 4.10.0, `P
 
 The experiment shows substantial recognition errors, particularly in Devanagari characters, spacing, and Nepali digits. The rotation comparison also shows deskew weaknesses. These small synthetic results are diagnostic and are not claims of real-document accuracy. WER is especially sensitive to Nepali word segmentation.
 
-Run or reproduce the image evaluation from `backend/`:
+Historical PaddleOCR evaluation artifacts remain under `backend/research/evaluation/`; they are retained for provenance and are not reproducible from the current Tesseract-only OCR dependency set.
 
-```bash
-PADDLE_PDX_CACHE_HOME=/tmp/nepform-paddlex-cache python research/generate_ocr_variants.py
-PADDLE_PDX_CACHE_HOME=/tmp/nepform-paddlex-cache python research/evaluate_ocr_dataset.py \
-  --output research/evaluation/ocr_dataset_metrics.json
-```
+### Tesseract smoke check
 
-The output contains aggregate error metrics and sample-quality labels; it does not persist OCR predictions or transcriptions.
+On 2026-12-13, the local Tesseract 5.5.5 installation had both `nep` and `eng` language packs. The current endpoint returned four lines from the repository's synthetic mixed Nepali/English citizenship specimen, five lines from a generated English passport-like image, and five lines from a blurred variant. The blurred output included one visible recognition error (`Given names` was read as `Given nomes`). These are functional smoke checks with synthetic images only; no real citizenship, passport, driving licence, or NID samples were supplied, and no accuracy claim is made.
 
 ### Structured extraction
 
@@ -197,18 +232,21 @@ cd ..
 node --test extension/tests/*.test.cjs
 ```
 
-Before the Gemini integration, **32 backend tests passed** under both Python 3.12 and Python 3.14. The latest extension regression suite has **15 passing Node tests across four files**, covering field population, re-identification after rerender, and background/content messaging. Firefox browser-level verification remains pending: Firefox 161 segfaulted in headless mode in this environment, and geckodriver is not installed. Real PaddleOCR and Sentence Transformers inference are evaluated separately as described above.
+Backend and extension test counts in this document describe the earlier Tesseract state and must be refreshed after running tests for the current tree. Local OCR tests mock LM Studio requests and do not require a running server or installed model. Firefox browser-level verification remains pending: no geckodriver is installed, so the full extension was not manually driven in Firefox. Existing Tesseract samples describe the separate document-processing pipeline and are synthetic checks, not an accuracy evaluation.
 
 ## Data handling, safety, and limitations
 
-- The database is local, unauthenticated, and unencrypted. Do not expose the API to a network or use it for multiple users.
-- When `DEEPSEEK_API_KEY` is configured, `/documents/extract` runs OCR locally and sends the extracted text to DeepSeek for classification and structuring; the image is not sent to DeepSeek. Otherwise it uses the configured Gemini image extraction path. Candidate values in the extension remain in session storage for up to 15 minutes. The separate PaddleOCR `/documents/upload` route stores OCR text and profile values in SQLite until explicitly deleted.
+- The database is local, unauthenticated, and unencrypted. It represents one local workspace, not separate user accounts. Do not expose the API to a network or use it for multiple users; account authentication and per-user authorization are not implemented.
+- The extension talks to the local FastAPI service over loopback HTTP. The current application has no login/token authentication or per-user document/profile ownership. Do not expose or share the service; secure multi-user extension access remains unimplemented.
+- `/documents/extract` uses `EXTRACTION_PROVIDER`. Gemma mode sends OCR text and metadata to Google; Gemini mode sends the image to Google; DeepSeek mode runs OCR locally and sends text to DeepSeek. `/documents/review` retains the image and extraction locally in SQLite until the document is deleted. The extension holds suggestions only in popup memory for the current review.
+- The OCR playground sends resized image bytes only to the local LM Studio service after explicit consent; the playground itself does not persist the uploaded image.
 - Deleting a document removes profile values sourced from that document. Deleting the profile leaves saved source OCR documents for separate deletion.
-- The extension uses only non-empty values from the reviewed document candidates. One click fills all suggested matches; unmatched fields stay untouched. Non-empty webpage fields remain protected unless the user explicitly approves overwriting them.
+- The extension uses only verified profile values. High-confidence values can be filled together; medium matches require selection, low-confidence matches are blocked, and unmatched fields stay untouched. Non-empty webpage fields remain protected unless the user explicitly approves overwriting them.
 - OCR and matching candidates may be wrong. Always check the original image and webpage field before filling.
-- Only one citizenship-oriented layout family is covered by extraction rules. Other documents and arbitrary citizenship layouts are not supported or evaluated.
+- Tesseract quality varies with document print, scan resolution, blur, lighting, and layout. It can confuse similar Devanagari characters or numbers; confidence is a recognition signal, not a calibrated probability.
+- AI extraction has schemas for citizenship, passport, driving-license, and NID, but has not been benchmarked against a representative real-document dataset. OCR and provider access determine practical coverage.
 - BS and AD dates remain separate; no calendar conversion is implemented. Transliteration is not performed.
-- The project does not authenticate government documents, verify legal identity, train a custom model, or use an LLM in this pipeline.
+- The project does not authenticate government documents or verify legal identity. Structured AI output can still be incorrect and must be checked by the user.
 - Form matching metrics use a small hand-written label set. Autofill behavior has unit tests, but real browser and live-site compatibility remains unverified.
 
 For dataset composition and intended use, see [the research dataset card](backend/research/DATASET_CARD.md). The detailed implementation and evaluation handover is [the technical development report](docs/NepForm_AI_Technical_Development_Report.pdf).

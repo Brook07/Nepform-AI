@@ -80,38 +80,6 @@ def preprocess_for_ocr(
     return cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
 
 
-def preprocess_for_ocr(
-    image_bytes: bytes,
-    content_type: str | None,
-    *,
-    denoise: bool = True,
-    deskew: bool = True,
-) -> np.ndarray:
-    """Prepare a copy for OCR without resizing or binarizing fine Devanagari text.
-
-    The validated source image is left intact. No aspect-ratio heuristics are
-    used, and large A4 scans keep their original pixel dimensions.
-    """
-    image = decode_image(image_bytes, content_type)
-    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    if denoise:
-        gray = cv2.medianBlur(gray, 3)
-    if deskew:
-        thresholded = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]
-        foreground = cv2.findNonZero(255 - thresholded)
-        if foreground is not None and len(foreground) >= 20:
-            angle = cv2.minAreaRect(foreground)[-1]
-            angle = -(90 + angle) if angle < -45 else -angle
-            if 0.5 <= abs(angle) <= 15:
-                height, width = gray.shape[:2]
-                matrix = cv2.getRotationMatrix2D((width / 2, height / 2), angle, 1.0)
-                gray = cv2.warpAffine(
-                    gray, matrix, (width, height), flags=cv2.INTER_CUBIC,
-                    borderMode=cv2.BORDER_CONSTANT, borderValue=255,
-                )
-    return cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
-
-
 def _deskew(image: np.ndarray) -> np.ndarray:
     """Correct small page rotations using the foreground pixel angle."""
     foreground = cv2.findNonZero(255 - image)

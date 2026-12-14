@@ -1,14 +1,21 @@
 """Endpoints for document OCR."""
 
 from uuid import UUID, uuid4
+import os
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import Response
 
 from app.core.database import SQLiteStore
 from app.schemas.citizenship import CitizenshipExtraction, CommonPersonalFields, CitizenshipDocumentFields, ExtractedDateField, FieldProvenance, FieldStatus
-from app.schemas.profile import FieldReviewRequest, is_canonical_field
+from app.schemas.profile import DocumentApprovalRequest, FieldReviewRequest, is_canonical_field
 from app.services.extraction import extract_citizenship
-from app.services.gemini_extraction import GeminiExtractionError, extract_with_gemini
+from app.services.gemini_extraction import (
+    GeminiExtractionError,
+    _configured_extraction_provider,
+    extract_with_gemini,
+)
+from app.services.gemma_extraction import GemmaExtractionError, extract_with_gemma
 from app.services.image_processing import ImageValidationError, decode_image, preprocess_for_ocr
 from app.services.ocr import OCRDependencyError, OCRProcessingError, extract_ocr_lines
 
@@ -67,20 +74,93 @@ async def upload_citizenship_document(
         document_number=legacy.citizenship_number,
     )
     extraction.document_fields = document_fields
-    store.save_document(extraction)
+    store.save_document(extraction, image_data=image_bytes, image_mime=file.content_type)
     return extraction
+
+
+@router.post("/review")
+async def create_document_review(
+    file: UploadFile = File(...),
+    consent: bool = Form(False),
+    store: SQLiteStore = Depends(get_store),
+) -> CitizenshipExtraction:
+    """Run the selected extraction provider and retain the source image locally."""
+    if not consent:
+        await file.close()
+        raise HTTPException(status_code=400, detail="Consent is required before sending document data to the configured extraction provider.")
+
+    try:
+        image_bytes = await file.read(10 * 1024 * 1024 + 1)
+        decode_image(image_bytes, file.content_type)
+        provider = _configured_extraction_provider()
+        if provider == "gemma":
+            processed_image = preprocess_for_ocr(image_bytes, file.content_type)
+            lines = extract_ocr_lines(processed_image)
+            extraction = await extract_with_gemma(lines)
+        elif provider in {"gemini", "deepseek"}:
+            extraction = await extract_with_gemini(image_bytes, file.content_type or "")
+        else:
+            raise HTTPException(status_code=500, detail="EXTRACTION_PROVIDER must be gemma, gemini, or deepseek.")
+        store.save_document(extraction, image_data=image_bytes, image_mime=file.content_type)
+        return extraction
+    except ImageValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OCRDependencyError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except OCRProcessingError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except GemmaExtractionError as exc:
+        status_code = 503 if "not configured" in str(exc) else 502
+        if "quota" in str(exc) or "rate limit" in str(exc):
+            status_code = 429
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    except GeminiExtractionError as exc:
+        status_code = 503 if "not configured" in str(exc) else 502
+        if "quota" in str(exc) or "rate limit" in str(exc):
+            status_code = 429
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+    finally:
+        await file.close()
+
+
+@router.get("/config")
+async def extraction_config() -> dict[str, str]:
+    """Return provider disclosure safe for the local review UI; never return secrets."""
+    provider = _configured_extraction_provider()
+    disclosures = {
+        "gemma": "Local OCR runs first. OCR text and confidence metadata are sent to Google Gemini using the configured Gemma model; the image is not sent to Google.",
+        "gemini": "The uploaded document image is sent to Google Gemini for document classification and extraction.",
+        "deepseek": "Local OCR runs first. OCR text is sent to DeepSeek for classification and extraction; the image is not sent to DeepSeek.",
+    }
+    return {"provider": provider, "disclosure": disclosures.get(provider, "The configured extraction provider could not be identified.")}
 
 
 @router.post("/extract")
 async def extract_document_with_gemini(file: UploadFile = File(...)) -> CitizenshipExtraction:
-    """Validate an image and extract reviewable citizenship candidates with Gemini."""
+    """Extract a document using the configured AI provider without changing the route contract."""
+    provider = os.environ.get("EXTRACTION_PROVIDER", "").strip().lower()
     try:
         image_bytes = await file.read(10 * 1024 * 1024 + 1)
-        # Reuse the existing signature, decoding, and dimension limits before forwarding.
         decode_image(image_bytes, file.content_type)
-        extraction = await extract_with_gemini(image_bytes, file.content_type or "")
+        if provider == "gemma":
+            ocr_image = preprocess_for_ocr(image_bytes, file.content_type)
+            raw_ocr_text = extract_ocr_lines(ocr_image)
+            extraction = await extract_with_gemma(raw_ocr_text)
+        elif provider in {"", "gemini", "deepseek"}:
+            extraction = await extract_with_gemini(image_bytes, file.content_type or "")
+        else:
+            raise HTTPException(status_code=500, detail="EXTRACTION_PROVIDER must be gemma, gemini, or deepseek.")
     except ImageValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OCRDependencyError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except OCRProcessingError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except GemmaExtractionError as exc:
+        status_code = 503 if "not configured" in str(exc) else 502
+        if "quota" in str(exc) or "rate limit" in str(exc):
+            status_code = 429
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
     except GeminiExtractionError as exc:
         status_code = 503 if "not configured" in str(exc) else 502
         if "quota" in str(exc) or "rate limit" in str(exc):
@@ -92,7 +172,7 @@ async def extract_document_with_gemini(file: UploadFile = File(...)) -> Citizens
 
 
 @router.get("")
-async def list_documents(store: SQLiteStore = Depends(get_store)) -> list[dict[str, str]]:
+async def list_documents(store: SQLiteStore = Depends(get_store)) -> list[dict[str, object]]:
     return store.list_documents()
 
 
@@ -102,6 +182,37 @@ async def get_document(document_id: UUID, store: SQLiteStore = Depends(get_store
     if extraction is None:
         raise HTTPException(status_code=404, detail="Document not found")
     return extraction
+
+
+@router.get("/{document_id}/image")
+async def get_document_image(document_id: UUID, store: SQLiteStore = Depends(get_store)) -> Response:
+    image = store.get_document_image(document_id)
+    if image is None:
+        if store.get_document(document_id) is None:
+            raise HTTPException(status_code=404, detail="Document not found")
+        raise HTTPException(status_code=404, detail="No retained source image for this document")
+    image_bytes, mime_type = image
+    return Response(content=image_bytes, media_type=mime_type, headers={"Cache-Control": "no-store"})
+
+
+@router.post("/{document_id}/approve")
+async def approve_document(
+    document_id: UUID,
+    request: DocumentApprovalRequest,
+    store: SQLiteStore = Depends(get_store),
+) -> dict[str, object]:
+    try:
+        profile = store.approve_document(document_id, request.replace_existing)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Document not found") from exc
+    except ValueError as exc:
+        if hasattr(exc, "field_key"):
+            raise HTTPException(
+                status_code=409,
+                detail={"message": "A profile value already exists with different verified information.", "field_key": exc.field_key},
+            ) from exc
+        raise HTTPException(status_code=422, detail="Confirm at least one field before approving this document") from exc
+    return {"approved": True, "profile": profile}
 
 
 @router.patch("/{document_id}/fields/{field_key}")
@@ -136,6 +247,8 @@ async def review_document_field(
             raise HTTPException(status_code=422, detail="A confirmed field needs a value")
         if review.status not in {None, FieldStatus.FOUND} and value:
             raise HTTPException(status_code=422, detail="A value cannot have a missing or unavailable status")
+        if value and value != field.normalized_value:
+            field.user_corrected = True
         field.normalized_value = value or None
         field.status = review.status or (FieldStatus.FOUND if value else FieldStatus.MISSING)
         if value and (field.source is None or field.source.method != "user_review"):
