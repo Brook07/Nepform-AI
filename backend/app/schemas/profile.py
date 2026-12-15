@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.citizenship import CitizenshipFields, ExtractedDateField, ExtractedField, FieldStatus
+from app.schemas.documents import LegacyDocumentFields, ExtractedDateField, ExtractedField, FieldStatus
 
 
 class FieldReviewRequest(BaseModel):
@@ -55,4 +55,4 @@ class ProfileResponse(BaseModel):
 
 
 def is_canonical_field(field_key: str) -> bool:
-    return field_key in CitizenshipFields.model_fields
+    return field_key in LegacyDocumentFields.model_fields

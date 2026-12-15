@@ -6,6 +6,7 @@ import numpy as np
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_IMAGE_PIXELS = 40_000_000
 ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png"}
+PDF_CONTENT_TYPE = "application/pdf"
 
 
 class ImageValidationError(ValueError):
@@ -34,6 +35,48 @@ def decode_image(image_bytes: bytes, content_type: str | None) -> np.ndarray:
         raise ImageValidationError("Image dimensions exceed the 40 megapixel limit")
 
     return image
+
+
+def decode_document_image(document_bytes: bytes, content_type: str | None) -> tuple[np.ndarray, str]:
+    """Decode a supported image or rasterize the first page of a PDF for OCR."""
+    if content_type != PDF_CONTENT_TYPE:
+        return decode_image(document_bytes, content_type), content_type or ""
+    if len(document_bytes) > MAX_UPLOAD_BYTES:
+        raise ImageValidationError("Document exceeds the 10 MB upload limit")
+    if not document_bytes.startswith(b"%PDF-"):
+        raise ImageValidationError("File content does not match PDF type")
+    try:
+        import pypdfium2 as pdfium
+
+        pdf = pdfium.PdfDocument(document_bytes)
+        if not len(pdf):
+            raise ImageValidationError("PDF contains no pages")
+        page = pdf[0]
+        width, height = page.get_size()
+        scale = min(2.0, (MAX_IMAGE_PIXELS / max(width * height, 1)) ** 0.5)
+        bitmap = page.render(scale=scale)
+        rgb = np.asarray(bitmap.to_pil().convert("RGB"))
+        image = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+        pdf.close()
+    except ImageValidationError:
+        raise
+    except Exception as exc:
+        raise ImageValidationError("Could not render the first page of this PDF") from exc
+    if image.size == 0 or image.shape[0] * image.shape[1] > MAX_IMAGE_PIXELS:
+        raise ImageValidationError("PDF page dimensions exceed the 40 megapixel limit")
+    return image, "image/png"
+
+
+def preprocess_document_for_ocr(document_bytes: bytes, content_type: str | None) -> tuple[np.ndarray, bytes, str]:
+    """Return the OCR image, vision image bytes and their MIME type."""
+    image, image_type = decode_document_image(document_bytes, content_type)
+    if content_type == PDF_CONTENT_TYPE:
+        success, encoded = cv2.imencode(".png", image)
+        if not success:
+            raise ImageValidationError("Could not prepare this document image")
+        rendered = encoded.tobytes()
+        return preprocess_for_ocr(rendered, "image/png"), rendered, "image/png"
+    return preprocess_for_ocr(document_bytes, content_type), document_bytes, image_type
 
 
 def decode_and_preprocess(image_bytes: bytes, content_type: str | None) -> np.ndarray:

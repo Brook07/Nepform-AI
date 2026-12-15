@@ -1,98 +1,15 @@
-# Python bytecode and interpreter environments
-__pycache__/
-*.py[cod]
-*$py.class
 .venv/
 venv/
 env/
-**/.venv-*/
-
-# Local environment variables and secrets
+__pycache__/
+**/__pycache__/
+*.py[cod]
 .env
 .env.*
 !.env.example
-.envrc
-secrets/
-
-# Test, coverage, and lint artifacts
 .pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.tox/
-.nox/
-.coverage
-.coverage.*
-htmlcov/
-
-# Logs, editor state, and operating-system files
+backend/data/*.sqlite
+backend/data/*.sqlite3
+backend/data/*.db
 *.log
-logs/
-.vscode/*
-!.vscode/settings.json
-!.vscode/extensions.json
-.idea/
 .DS_Store
-Thumbs.db
-
-# JavaScript dependencies and build output
-node_modules/
-build/
-dist/
-out/
-*.egg-info/
-
-# Temporary files and image-processing output
-*.tmp
-*.temp
-*.swp
-*.bak
-*.orig
-*~
-tmp/
-temp/
-processed-images/
-processed_images/
-preprocessed-images/
-preprocessed_images/
-
-# Local tool and cloud credential state
-.agents/
-.aws/
-.codex/
-
-# OCR/model caches and downloaded weights (keep model configuration/source code)
-.cache/
-.paddlex/
-**/.paddlex/
-paddlex_cache/
-**/paddlex_cache/
-model_cache/
-**/model_cache/
-official_models/
-**/official_models/
-*.pdparams
-*.pdiparams
-*.pdmodel
-*.safetensors
-**/pytorch_model.bin
-*.pt
-*.pth
-
-# Local databases and user uploads/documents
-*.sqlite
-*.sqlite-*
-*.sqlite3
-*.sqlite3-*
-*.db
-*.db-*
-*-journal
-uploads/
-upload/
-user_uploads/
-test-uploads/
-test_uploads/
-private-documents/
-private_documents/
-test-files/
-*.pem
-*.key

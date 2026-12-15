@@ -5,7 +5,7 @@ from typing import Any
 
 import numpy as np
 
-from app.schemas.citizenship import OCRLine
+from app.schemas.documents import OCRLine
 
 
 class OCRDependencyError(RuntimeError):
