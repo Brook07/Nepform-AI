@@ -34,9 +34,11 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The `/health` endpoint repo
 
 1. Select a document type or choose automatic detection.
 2. Drop or select a JPG, PNG, or PDF (maximum 10 MB). PDFs are previewed as PDFs and the first page is used for extraction.
-3. Consent to local processing. OCR and image-assisted refinement run through local Tesseract and LM Studio Qwen; no cloud AI provider is used.
-4. Compare the original OCR, source image, evidence, confidence, and extracted fields. Edit and verify fields individually.
-5. Approve the values you verified. Unapproved values are not added to the SQLite profile.
+3. Consent to local processing. Stage 1 calls `POST /ocr/process` and returns original Tesseract text, line order, confidence, and boxes without calling an AI model.
+4. Inspect the raw OCR text, then explicitly start Stage 2. `POST /documents/review` receives the OCR lines, selected type, and source image; local Qwen refines supported OCR errors and returns the document-specific fields. No cloud AI provider is used.
+5. Compare original OCR, refined text, source image, evidence, and confidence. Edit and verify fields individually, then approve verified values.
+
+`POST /ocr/extract` remains an OCR-only alias for compatibility. `POST /documents/extract` runs Qwen extraction from supplied OCR lines without saving a review record.
 
 The existing local database stays at `backend/data/nepform.sqlite3`; set `NEPFORM_DB_PATH` in `.env` only if you want a different location. Uploaded images/PDFs and extraction records remain local until deleted. This prototype has no login or encryption; keep it bound to loopback and use documents you are authorized to process.
 

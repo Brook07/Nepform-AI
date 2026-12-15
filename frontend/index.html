@@ -13,77 +13,90 @@
     <div class="app-shell">
       <header class="topbar">
         <a class="brand" href="/" aria-label="NepForm AI home"><span class="brand-mark">न</span><span>NepForm <b>AI</b></span></a>
-        <span class="local-indicator"><i></i> Local processing</span>
+        <button id="open-library" class="quiet-button" type="button">Saved information</button>
       </header>
 
       <main>
-        <section class="intro">
-          <p class="eyebrow">DOCUMENT WORKSPACE</p>
-          <h1>Turn documents into<br><span>reviewable information.</span></h1>
-          <p>Extract details from Nepali identity documents with local OCR and Qwen. Check every value before approving it.</p>
+        <section class="page-heading">
+          <div><p class="eyebrow">LOCAL DOCUMENT WORKSPACE</p><h1>Review every detail.<br><span>Stay in control.</span></h1></div>
+          <p>OCR and Qwen produce suggestions. You decide what to verify and save.</p>
         </section>
 
-        <section class="panel upload-panel" aria-labelledby="upload-title">
-          <div class="panel-heading">
-            <div><span class="step">01</span><div><h2 id="upload-title">Add a document</h2><p>Choose a type, then drop a scan or browse your device.</p></div></div>
-            <span class="private-tag">Private · Local Qwen</span>
-          </div>
-          <form id="upload-form">
-            <label class="select-label" for="document-type">Document type</label>
-            <select id="document-type" name="document_type">
-              <option value="auto">Detect automatically</option>
-              <option value="citizenship">Citizenship certificate</option>
-              <option value="passport">Passport</option>
-              <option value="driving_license">Driving license</option>
-              <option value="national_identity_card">National Identity Card (NID)</option>
-            </select>
-            <label id="dropzone" class="dropzone" for="document-file" tabindex="0">
-              <span class="upload-icon" aria-hidden="true">↑</span>
-              <strong id="file-label">Drop a document here</strong>
-              <span class="drop-hint">or <em>browse files</em> · JPG, PNG or PDF · up to 10 MB</span>
-              <input id="document-file" name="file" type="file" accept="image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf" required>
-            </label>
+        <nav class="stepper" aria-label="Document processing steps">
+          <button class="step-link active" type="button" data-step="1"><span class="step-number">01</span><span><b>Upload document</b><small>Choose and preview</small></span></button>
+          <span class="step-connector"></span>
+          <button class="step-link" type="button" data-step="2" disabled><span class="step-number">02</span><span><b>Extract and process</b><small>OCR, then Qwen</small></span></button>
+          <span class="step-connector"></span>
+          <button class="step-link" type="button" data-step="3" disabled><span class="step-number">03</span><span><b>Review and save</b><small>Verify selected fields</small></span></button>
+        </nav>
 
-            <div id="source-preview" class="source-preview hidden">
-              <div class="preview-heading"><span>Document preview</span><button id="remove-file" class="quiet-button" type="button">Remove</button></div>
-              <img id="source-image" alt="Selected document preview" class="hidden">
-              <iframe id="source-pdf" title="Selected PDF document preview" class="hidden"></iframe>
+        <p id="status-message" class="status-message" role="status" aria-live="polite">Choose a document to begin.</p>
+
+        <section id="step-1" class="step-panel" aria-labelledby="upload-title">
+          <div class="panel upload-panel">
+            <div class="panel-heading"><div><p class="eyebrow">STEP 1</p><h2 id="upload-title">Upload your document</h2><p>Select a document type, then add a scan or PDF.</p></div><span class="local-chip"><i></i> Processed locally</span></div>
+            <form id="upload-form">
+              <div class="upload-controls">
+                <label for="document-type">Document type</label>
+                <select id="document-type" name="document_type">
+                  <option value="auto">Detect automatically</option>
+                  <option value="citizenship">Citizenship certificate</option>
+                  <option value="passport">Passport</option>
+                  <option value="driving_license">Driving license</option>
+                  <option value="national_identity_card">National Identity Card (NID)</option>
+                </select>
+              </div>
+              <label id="dropzone" class="dropzone" for="document-file" tabindex="0">
+                <span class="upload-icon" aria-hidden="true">↑</span><strong id="file-label">Drop a document here</strong>
+                <span class="drop-hint">or <em>browse files</em> · JPG, PNG or PDF · up to 10 MB</span>
+                <input id="document-file" name="file" type="file" accept="image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf" required>
+              </label>
+              <div id="upload-preview" class="preview-frame hidden">
+                <div class="preview-toolbar"><span>Source document</span><button id="remove-file" class="text-button" type="button">Remove</button></div>
+                <img id="upload-image" alt="Selected document preview" class="hidden">
+                <iframe id="upload-pdf" title="Selected PDF preview" class="hidden"></iframe>
+              </div>
+              <div class="consent-row">
+                <p id="provider-disclosure">Checking local OCR and Qwen configuration…</p>
+                <label for="provider-consent"><input id="provider-consent" type="checkbox" disabled><span id="provider-consent-label">I agree to process this document locally.</span></label>
+              </div>
+              <button id="start-ocr" class="primary-button" type="submit" disabled>Start OCR <span aria-hidden="true">→</span></button>
+            </form>
+          </div>
+        </section>
+
+        <section id="step-2" class="step-panel hidden" aria-labelledby="process-title">
+          <div class="panel process-panel">
+            <div class="panel-heading"><div><p class="eyebrow">STEP 2</p><h2 id="process-title">Extract and process</h2><p>OCR runs first. Review the original text before starting Qwen.</p></div><span id="selected-doc-label" class="local-chip">Document selected</span></div>
+            <div id="stage-progress" class="stage-progress hidden"><div class="progress-track"><div id="progress-bar"></div></div><span id="progress-label">Preparing document…</span></div>
+            <div class="process-grid">
+              <article class="text-panel"><div class="text-panel-heading"><h3>Original OCR</h3><span id="raw-count" class="tiny-badge">Waiting for OCR</span></div><div id="raw-ocr" class="ocr-output placeholder">The original OCR text will appear here before any AI processing.</div></article>
+              <article class="text-panel"><div class="text-panel-heading"><h3>Qwen refinement</h3><span id="qwen-state" class="tiny-badge">Not started</span></div><div id="refined-ocr" class="ocr-output placeholder">After you review the OCR text, run local Qwen to correct only visually supported text and extract fields.</div><div id="structured-summary" class="structured-summary hidden"></div></article>
             </div>
-
-            <p id="provider-disclosure" class="disclosure">Checking local model…</p>
-            <label class="consent" for="provider-consent"><input id="provider-consent" type="checkbox" disabled><span>I agree to process this document with the local OCR and Qwen model.</span></label>
-            <button id="submit-button" class="primary-button" type="submit" disabled><span>Extract information</span><span aria-hidden="true">→</span></button>
-          </form>
-          <div id="processing" class="processing hidden" aria-live="polite">
-            <div class="progress-track"><div id="progress-bar"></div></div>
-            <p id="progress-label">Preparing your document…</p>
+            <div class="step-actions"><button id="back-to-upload" class="secondary-button" type="button">← Previous</button><div class="action-right"><button id="run-qwen" class="secondary-button" type="button" disabled>Run Qwen refinement</button><button id="to-review" class="primary-button" type="button" disabled>Review fields →</button></div></div>
           </div>
         </section>
 
-        <div id="status-message" class="status-message" role="status" aria-live="polite">Your documents stay on this device. Extracted values need your review.</div>
-
-        <section id="review-section" class="panel review-panel hidden" aria-labelledby="review-title">
-          <div class="panel-heading review-heading">
-            <div><span class="step">02</span><div><h2 id="review-title">Review extracted information</h2><p id="review-subtitle">Compare each suggested value with its source evidence.</p></div></div>
-            <button id="delete-document" class="quiet-button danger" type="button">Delete document</button>
+        <section id="step-3" class="step-panel hidden" aria-labelledby="review-title">
+          <div class="panel review-panel">
+            <div class="panel-heading"><div><p class="eyebrow">STEP 3</p><h2 id="review-title">Review and save</h2><p id="review-description">Check each value against the source and its supporting evidence.</p></div><button id="delete-document" class="text-button danger" type="button" disabled>Delete saved document</button></div>
+            <div class="review-layout">
+              <aside class="review-source"><div class="text-panel-heading"><h3>Source document</h3><span id="source-type" class="tiny-badge"></span></div><div class="preview-frame review-preview"><img id="review-image" alt="Original uploaded document" class="hidden"><iframe id="review-pdf" title="Original PDF document" class="hidden"></iframe></div><details class="raw-text"><summary>View original OCR text</summary><ol id="review-raw"></ol></details><details class="raw-text"><summary>View Qwen-refined text</summary><ol id="review-refined"></ol></details></aside>
+              <div class="review-fields"><p id="review-reasons" class="review-reasons hidden"></p><div id="field-list" class="field-list"></div><button id="toggle-missing" class="text-button missing-toggle hidden" type="button"></button><div class="approve-row"><p>Only fields you explicitly verify can be saved.</p><button id="approve-document" class="primary-button" type="button" disabled>Approve verified fields <span aria-hidden="true">→</span></button></div></div>
+            </div>
+            <div class="step-actions"><button id="back-to-process" class="secondary-button" type="button">← Previous</button><span class="save-note">Unverified values remain suggestions.</span></div>
           </div>
-          <p id="review-reasons" class="review-reasons hidden"></p>
-          <details class="raw-text"><summary>View original OCR text</summary><ol id="raw-lines"></ol></details>
-          <details class="raw-text"><summary>View Qwen-refined OCR text</summary><ol id="refined-lines"></ol></details>
-          <div id="field-list" class="field-list"></div>
-          <div class="approve-row"><p>Only fields you individually verify can be saved to your profile.</p><button id="approve-document" class="primary-button" type="button">Approve verified fields <span aria-hidden="true">→</span></button></div>
         </section>
 
-        <section class="panel saved-panel" aria-labelledby="saved-title">
-          <div class="panel-heading">
-            <div><span class="step">03</span><div><h2 id="saved-title">Your saved documents</h2><p>Review earlier extractions or manage approved profile values.</p></div></div>
-            <div class="toolbar"><button id="show-profile" class="secondary-button" type="button">View profile</button><button id="delete-profile" class="quiet-button danger" type="button">Delete profile</button></div>
-          </div>
-          <ul id="document-list" class="document-list"></ul>
-          <div id="profile-view" class="profile-view muted">No profile loaded.</div>
-        </section>
-        <p class="privacy-note">Use only documents you are authorized to process. OCR and model output can be wrong. This prototype has no login or encryption; keep it on your local machine and verify every value against the document.</p>
+        <p class="privacy-note">Use only documents you are authorized to process. Model output may be incorrect. This local prototype has no login or encryption; keep it bound to your computer.</p>
       </main>
     </div>
+
+    <dialog id="library-dialog" class="library-dialog">
+      <div class="dialog-heading"><div><p class="eyebrow">LOCAL STORAGE</p><h2>Saved information</h2></div><button id="close-library" class="text-button" type="button">Close</button></div>
+      <h3>Documents</h3><ul id="document-list" class="document-list"></ul>
+      <div class="profile-heading"><h3>Verified profile</h3><button id="delete-profile" class="text-button danger" type="button">Delete profile</button></div>
+      <div id="profile-view" class="profile-view muted">No profile loaded.</div>
+    </dialog>
   </body>
 </html>

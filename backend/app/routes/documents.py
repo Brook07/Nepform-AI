@@ -1,19 +1,20 @@
 """Endpoints for document OCR."""
 
+import json
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
+from pydantic import ValidationError
 
 from app.database import SQLiteStore
-from app.schemas.documents import DocumentExtraction, CommonPersonalFields, FieldProvenance, FieldStatus
+from app.schemas.documents import DocumentExtraction, CommonPersonalFields, FieldProvenance, FieldStatus, OCRLine
 from app.schemas.profile import DocumentApprovalRequest, FieldReviewRequest, is_canonical_field
 from app.services.qwen_vision import QwenVisionError, extract_document_with_qwen, local_llm_base_url, qwen_model_name
 from app.services.image_processing import (
     ImageValidationError,
     preprocess_document_for_ocr,
 )
-from app.services.ocr import OCRDependencyError, OCRProcessingError, extract_ocr_lines
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -22,25 +23,44 @@ async def get_store() -> SQLiteStore:
     return SQLiteStore()
 
 
+def parse_ocr_lines(serialized_lines: str) -> list[OCRLine]:
+    """Validate OCR metadata submitted from the OCR-only first stage."""
+    try:
+        payload = json.loads(serialized_lines)
+        if not isinstance(payload, list) or not payload or len(payload) > 500:
+            raise ValueError("OCR text must contain between 1 and 500 lines")
+        lines = [OCRLine.model_validate(item) for item in payload]
+    except (json.JSONDecodeError, TypeError, ValidationError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid OCR line data: {exc}") from exc
+    if sum(len(line.text) for line in lines) > 100_000:
+        raise HTTPException(status_code=422, detail="OCR text is larger than the supported limit")
+    return lines
+
+
 @router.post("/review")
 async def create_document_review(
     file: UploadFile = File(...),
     consent: bool = Form(False),
     document_type: str = Form("auto"),
+    raw_ocr_text: str = Form(..., max_length=200_000),
     store: SQLiteStore = Depends(get_store),
 ) -> DocumentExtraction:
-    """Run local OCR and local Qwen refinement/extraction; retain review data locally."""
+    """Run only Qwen refinement/extraction over OCR supplied by the first stage."""
     if not consent:
         await file.close()
         raise HTTPException(status_code=400, detail="Consent is required before local document processing.")
     if document_type not in {"auto", "citizenship", "passport", "driving_license", "national_identity_card"}:
         await file.close()
         raise HTTPException(status_code=422, detail="Unsupported document type")
+    try:
+        lines = parse_ocr_lines(raw_ocr_text)
+    except HTTPException:
+        await file.close()
+        raise
 
     try:
         image_bytes = await file.read(10 * 1024 * 1024 + 1)
-        processed_image, vision_image, vision_mime = preprocess_document_for_ocr(image_bytes, file.content_type)
-        lines = extract_ocr_lines(processed_image)
+        _, vision_image, vision_mime = preprocess_document_for_ocr(image_bytes, file.content_type)
         selected_type = None if document_type == "auto" else document_type
         extraction = await extract_document_with_qwen(
             vision_image, vision_mime, lines, selected_document_type=selected_type
@@ -49,10 +69,6 @@ async def create_document_review(
         return extraction
     except ImageValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except OCRDependencyError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except OCRProcessingError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
     except QwenVisionError as exc:
         message = str(exc).lower()
         status_code = 504 if "timed out" in message else 503 if "connect" in message or "could not find model" in message else 502
@@ -78,19 +94,33 @@ async def extraction_config() -> dict[str, str]:
 
 
 @router.post("/extract")
-async def extract_document(file: UploadFile = File(...)) -> DocumentExtraction:
-    """Extract a document locally while preserving this endpoint's response contract."""
+async def extract_document(
+    file: UploadFile = File(...),
+    consent: bool = Form(False),
+    document_type: str = Form("auto"),
+    raw_ocr_text: str = Form(..., max_length=200_000),
+) -> DocumentExtraction:
+    """Run only stage-two AI extraction without persisting a review record."""
+    if not consent:
+        await file.close()
+        raise HTTPException(status_code=400, detail="Consent is required before local document processing.")
+    if document_type not in {"auto", "citizenship", "passport", "driving_license", "national_identity_card"}:
+        await file.close()
+        raise HTTPException(status_code=422, detail="Unsupported document type")
+    try:
+        lines = parse_ocr_lines(raw_ocr_text)
+    except HTTPException:
+        await file.close()
+        raise
     try:
         image_bytes = await file.read(10 * 1024 * 1024 + 1)
-        ocr_image, vision_image, vision_mime = preprocess_document_for_ocr(image_bytes, file.content_type)
-        raw_ocr_text = extract_ocr_lines(ocr_image)
-        extraction = await extract_document_with_qwen(vision_image, vision_mime, raw_ocr_text)
+        _, vision_image, vision_mime = preprocess_document_for_ocr(image_bytes, file.content_type)
+        selected_type = None if document_type == "auto" else document_type
+        extraction = await extract_document_with_qwen(
+            vision_image, vision_mime, lines, selected_document_type=selected_type
+        )
     except ImageValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except OCRDependencyError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except OCRProcessingError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
     except QwenVisionError as exc:
         message = str(exc).lower()
         status_code = 504 if "timed out" in message else 503 if "connect" in message or "could not find model" in message else 502
